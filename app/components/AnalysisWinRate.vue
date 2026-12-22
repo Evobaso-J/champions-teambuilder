@@ -3,9 +3,10 @@ import baseline from '~~/shared/baseline.json'
 import playbook from '~~/shared/playbook.json'
 import { field, margin } from '~~/shared/field'
 import { readReplay } from '~~/shared/replay'
+import type { ReplayEvent } from '~~/shared/replay'
 import type { Replay } from '~~/app/composables/useSimulation'
 
-const { t } = useI18n()
+const { t, te } = useI18n()
 const team = useTeam()
 const { state, start, reset } = useSimulation()
 
@@ -31,6 +32,18 @@ const events = computed(() => {
   const replay = watching.value?.replays[game.value]
   return replay ? readReplay(replay.log, replay.seat) : []
 })
+/** The sentence for an event. Kinds with a known cause, a target or a winner have a text of their own. */
+function sentence(e: ReplayEvent) {
+  const key = e.kind === 'win'
+    ? (e.mine ? 'winMine' : 'winTheirs')
+    : e.kind === 'move' && !e.target ? 'moveAlone' : e.by && te(`replay.${e.kind}By`) ? `${e.kind}By` : e.kind
+  // Stats and status conditions come as the simulator's short codes.
+  const what = e.what && te(`replay.stat.${e.what}`)
+    ? t(`replay.stat.${e.what}`)
+    : e.what && te(`replay.condition.${e.what}`) ? t(`replay.condition.${e.what}`) : e.what
+  return t(`replay.${key}`, { who: e.who, target: e.target, what, hp: e.hp, n: e.n, by: e.by, side: t(e.mine ? 'replay.you' : 'replay.foe') })
+}
+
 function watch10(row: { title: string, replays: Replay[] }) {
   game.value = 0
   watching.value = row
@@ -199,9 +212,9 @@ const rows = computed(() => field
           <li
             v-for="(e, i) in events"
             :key="i"
-            :class="e.kind === 'turn' ? 'pt-2 font-semibold' : e.kind === 'win' ? 'pt-2 font-semibold' : e.kind === 'damage' ? 'pl-4 text-xs text-muted' : e.mine ? 'text-primary' : ''"
+            :class="e.kind === 'turn' || e.kind === 'win' ? 'pt-2 font-semibold' : e.detail ? 'pl-4 text-xs text-muted' : e.mine ? 'text-primary' : ''"
           >
-            {{ t(`replay.${e.kind}${e.kind === 'move' && !e.target ? 'Alone' : e.kind === 'win' ? (e.mine ? 'Mine' : 'Theirs') : ''}`, { who: e.who, target: e.target, what: e.what, hp: e.hp, side: t(e.mine ? 'replay.you' : 'replay.foe') }) }}
+            {{ sentence(e) }}
           </li>
         </ol>
       </template>

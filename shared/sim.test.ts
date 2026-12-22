@@ -96,6 +96,38 @@ describe('playGame', () => {
     expect(readReplay(log, 'p2').at(-1)).toEqual({ kind: 'win', mine: result !== 1 })
   })
 
+  it('shows what a move did, not only that it was used', () => {
+    const log = [
+      '|turn|1',
+      '|move|p1a: Regidrago|Protect|p1a: Regidrago',
+      '|-singleturn|p1a: Regidrago|Protect',
+      '|move|p2b: Sneasler|Close Combat|p1a: Regidrago',
+      '|-activate|p1a: Regidrago|move: Protect',
+      '|move|p2a: Incineroar|Flare Blitz|p1b: Gengar',
+      '|-crit|p1b: Gengar',
+      '|split|p1',
+      '|-damage|p1b: Gengar|58/137',
+      '|-damage|p1b: Gengar|42/100',
+      '|-unboost|p1a: Regidrago|atk|1|[from] ability: Intimidate',
+      '|-status|p2b: Sneasler|brn',
+      '|-miss|p2a: Incineroar|p1b: Gengar',
+      '|-start|p2a: Incineroar|Throat Chop|[silent]',
+    ]
+    expect(readReplay(log, 'p1').map(({ kind, who, what, hp, n, by }) => ({ kind, who, what, hp, n, by }))).toEqual([
+      { kind: 'turn', what: '1' },
+      { kind: 'move', who: 'Regidrago', what: 'Protect' },
+      { kind: 'protect', who: 'Regidrago', what: 'Protect' },
+      { kind: 'move', who: 'Sneasler', what: 'Close Combat' },
+      { kind: 'blocked', who: 'Regidrago', what: 'Protect' },
+      { kind: 'move', who: 'Incineroar', what: 'Flare Blitz' },
+      { kind: 'crit', who: 'Gengar' },
+      { kind: 'damage', who: 'Gengar', hp: 42 },
+      { kind: 'unboost', who: 'Regidrago', what: 'atk', n: 1, by: 'Intimidate' },
+      { kind: 'status', who: 'Sneasler', what: 'brn' },
+      { kind: 'miss', who: 'Incineroar' },
+    ])
+  })
+
   it('needs a move on every member', () => {
     expect(playable(STRONG)).toBe(true)
     expect(playable([{ ...STRONG[0]!, moves: [] }])).toBe(false)

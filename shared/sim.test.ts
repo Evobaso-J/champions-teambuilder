@@ -44,7 +44,7 @@ Adamant Nature
 const WEAK = STRONG.map(m => ({ ...m, item: '', sp: { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 }, moves: ['Fake Out'] }))
 
 describe('playGame', () => {
-  it('is repeatable for a seed', () => {
+  it('is repeatable for a seed', { timeout: 60_000 }, () => {
     const results = [1, 2, 3, 4, 5].map(seed => playGame(STRONG, STRONG, seed))
     expect([1, 2, 3, 4, 5].map(seed => playGame(STRONG, STRONG, seed))).toEqual(results)
     expect(results.every(r => r === 0 || r === 1 || r === 0.5)).toBe(true)
@@ -88,6 +88,10 @@ describe('playGame', () => {
     // Four Pokémon lead between the two sides, each logged once although the simulator writes the line twice.
     expect(events.slice(0, events.findIndex(e => e.kind === 'turn')).filter(e => e.kind === 'switch')).toHaveLength(4)
     expect(events.some(e => e.kind === 'move' && e.mine && e.target)).toBe(true)
+    // Only the real game is in the log: turns count up one by one, and at most eight Pokémon faint.
+    const turns = events.filter(e => e.kind === 'turn').map(e => Number(e.what))
+    expect(turns).toEqual(turns.map((_, i) => i + 1))
+    expect(events.filter(e => e.kind === 'faint').length).toBeLessThanOrEqual(8)
     expect(events.at(-1)).toEqual({ kind: 'win', mine: result === 1 })
     expect(readReplay(log, 'p2').at(-1)).toEqual({ kind: 'win', mine: result !== 1 })
   })

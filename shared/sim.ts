@@ -316,6 +316,8 @@ function plan(battle: Battle, side: Side): string {
     let total = 0
     for (let attempt = 0; attempt < settings.tries; attempt++) {
       const copy = Battle.fromJSON(state)
+      // The copy is handed the real game's log array: give it its own, or tried turns end up in the replay.
+      ;(copy as { log: string[] }).log = [...battle.log]
       // Different luck per try, the same for every option so they are compared fairly.
       for (let i = 0; i < attempt * 7; i++) copy.prng.random()
       const me = copy.sides[side.n]!

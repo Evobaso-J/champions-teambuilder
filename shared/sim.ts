@@ -73,10 +73,18 @@ interface Habits { bring: number, lead: number, switch: number, first: Record<st
 const playbook: { switch: number, species: Record<string, Habits>, moves: Record<string, number[]> } = playbookJson
 /**
  * Switches to measure what each part of the bot changes.
- * `playbook` off: it plays on damage alone. `plan` off for a side: that side does not look ahead.
+ * `playbook` off: it plays on damage alone. `plan` per side: `none` plays on habits without looking
+ * ahead, `few` tries four options, `all` tries every move.
  * `depth` is how many turns the planner plays ahead, `tries` how often it tries each option with different luck.
  */
-export const settings = { playbook: true, plan: { p1: true, p2: true }, depth: 2, tries: 1 }
+export const settings = {
+  playbook: true,
+  // `all` with three tries is slow (seconds per game) and not measurably stronger than `few` in duels.
+  // It is the default because its games are the ones worth reading: every move gets a fair try.
+  plan: { p1: 'all', p2: 'all' } as Record<'p1' | 'p2', 'none' | 'few' | 'all'>,
+  depth: 2,
+  tries: 3,
+}
 
 const habits = (p: Sim) => (settings.playbook ? playbook.species[p.set.species] : undefined)
 /**
@@ -287,52 +295,125 @@ function advance(battle: Battle, pick: (side: Side) => string, onRefused?: (side
   if (battle.allChoicesDone()) battle.commitChoices()
 }
 
-/** How good the position is for `side`: HP and Pokémon left on each side, or the result when the game is over. */
+/** What a status condition costs its holder, in the same unit as HP (1 = a full bar). */
+const STATUS_COST: Record<string, number> = { brn: 0.15, par: 0.2, slp: 0.3, frz: 0.3, psn: 0.1, tox: 0.15 }
+
+/**
+ * How good the position is for `side`: the result when the game is over, otherwise HP and Pokémon
+ * left on each side, plus what does not show in HP yet: stat stages, status conditions, Tailwind,
+ * screens and Trick Room. Without those a set-up move would always look like a wasted turn.
+ */
 function standing(battle: Battle, side: Side): number {
   if (battle.ended) return battle.winner === side.name ? 10 : battle.winner ? -10 : 0
-  const value = (s: Side) => alive(s.pokemon).reduce((sum, p) => sum + 0.5 + p.hp / p.maxhp, 0)
+  const speed = (s: Side) => alive(s.pokemon).reduce((sum, p) => sum + p.storedStats.spe, 0) / Math.max(1, alive(s.pokemon).length)
+  const value = (s: Side) => {
+    let total = 0
+    for (const p of alive(s.pokemon)) {
+      total += 0.5 + p.hp / p.maxhp - (STATUS_COST[p.status] ?? 0)
+      // Stages only last while the Pokémon stays in, and matter most on the stat it attacks with.
+      if (p.isActive) total += 0.08 * (Math.max(p.boosts.atk, p.boosts.spa) + p.boosts.spe + (p.boosts.def + p.boosts.spd) / 2)
+    }
+    if (s.sideConditions.tailwind) total += 0.25
+    for (const screen of ['reflect', 'lightscreen', 'auroraveil']) if (s.sideConditions[screen]) total += 0.15
+    // Trick Room helps the slower team.
+    if (battle.field.pseudoWeather.trickroom && speed(s) < speed(s.foe)) total += 0.25
+    return total
+  }
   return value(side) - value(side.foe)
 }
 
-/**
- * Chooses by trying options in copies of the battle: the usual choice, attacking only, and each
- * slot protecting. Each copy plays `settings.depth` turns with both sides on their habits, so misses, added
- * effects, speed order and next turn's consequences (a Speed Boost gained behind Protect) all count.
- * The option that leaves the best position on average wins; the usual choice wins ties.
- */
-function plan(battle: Battle, side: Side): string {
-  const req = side.activeRequest as { active?: ActiveRequest[] }
-  if (!req.active) return choose(battle, side)
-  const options = [...new Set([
-    choose(battle, side),
-    choose(battle, side, { attacksOnly: true }),
-    choose(battle, side, { protect: 0 }),
-    choose(battle, side, { protect: 1 }),
-  ])]
-  if (options.length === 1) return options[0]!
-  const state = battle.toJSON()
-  let best = { option: options[0]!, score: -Infinity }
-  for (const option of options) {
-    let total = 0
-    for (let attempt = 0; attempt < settings.tries; attempt++) {
-      const copy = Battle.fromJSON(state)
-      // The copy is handed the real game's log array: give it its own, or tried turns end up in the replay.
-      ;(copy as { log: string[] }).log = [...battle.log]
-      // Different luck per try, the same for every option so they are compared fairly.
-      for (let i = 0; i < attempt * 7; i++) copy.prng.random()
-      const me = copy.sides[side.n]!
-      const target = copy.turn + settings.depth
-      let first = true
-      for (let step = 0; !copy.ended && copy.turn < target && step < 12; step++) {
-        advance(copy, s => (first && s === me && s.activeRequest === me.activeRequest && !(s.activeRequest as { forceSwitch?: unknown }).forceSwitch ? option : choose(copy, s)))
-        first = false
-      }
-      total += standing(copy, me)
+/** Plays `option` for `side` in a copy of the battle, then `settings.depth` turns on habits, and rates the result. */
+function tryOut(battle: Battle, side: Side, state: ReturnType<Battle['toJSON']>, option: string): number {
+  let total = 0
+  for (let attempt = 0; attempt < settings.tries; attempt++) {
+    const copy = Battle.fromJSON(state)
+    // The copy is handed the real game's log array: give it its own, or tried turns end up in the replay.
+    ;(copy as { log: string[] }).log = [...battle.log]
+    // Different luck per try, the same for every option so they are compared fairly.
+    for (let i = 0; i < attempt * 7; i++) copy.prng.random()
+    const me = copy.sides[side.n]!
+    const target = copy.turn + settings.depth
+    let first = true
+    for (let step = 0; !copy.ended && copy.turn < target && step < 12; step++) {
+      advance(copy, s => (first && s === me && !(s.activeRequest as { forceSwitch?: unknown }).forceSwitch ? option : choose(copy, s)))
+      first = false
     }
-    // The usual choice comes first, so a later option must be strictly better to replace it.
-    if (total > best.score) best = { option, score: total }
+    total += standing(copy, me)
   }
-  return best.option
+  return total
+}
+
+/** Everything the Pokémon in slot `i` can do this turn: each usable move at each sensible target, and one switch. */
+function slotOptions(battle: Battle, side: Side, i: number, req: ActiveRequest, suffix: string): string[] {
+  const me = side.active[i]!
+  const foes = alive(side.foe.active)
+  const ally = alive(side.active).find(p => p !== me)
+  const toAlly = ally ? ` -${side.active.indexOf(ally) + 1}` : ''
+  const options: string[] = []
+  req.moves.forEach((m, k) => {
+    if (m.disabled || m.pp === 0) return
+    const move = battle.dex.moves.get(m.id)
+    // Two certain failures not worth a try: Fake Out after the first turn out, Protect twice in a row.
+    if ((m.id === 'fakeout' && me.activeMoveActions > 0) || (move.stallingMove && me.volatiles.stall)) return
+    const use = `move ${k + 1}`
+    if (SINGLE_TARGET.includes(m.target)) {
+      // A healing move goes to the partner; anything else is tried on each foe.
+      if (move.category === 'Status' && move.flags.heal) {
+        if (toAlly) options.push(use + toAlly + suffix)
+      }
+      else {
+        for (const f of foes) options.push(`${use} ${side.foe.active.indexOf(f) + 1}${suffix}`)
+      }
+    }
+    else if (m.target === 'adjacentAlly') {
+      if (toAlly) options.push(use + toAlly + suffix)
+    }
+    else if (m.target === 'adjacentAllyOrSelf') {
+      options.push(`${use} -${i + 1}${suffix}`)
+    }
+    else {
+      options.push(use + suffix)
+    }
+  })
+  const next = !req.trapped && !req.maybeTrapped && bench(battle, side, new Set())[0]
+  if (next) options.push(`switch ${side.pokemon.indexOf(next.p) + 1}`)
+  return options
+}
+
+/**
+ * Chooses by trying options in copies of the battle. The simulator applies every move's real
+ * effect, so the bot needs no rule per move: it sees what Tailwind, Taunt or Swords Dance lead to.
+ * Each active Pokémon's options are tried in turn next to its partner's usual choice, then the
+ * two best are tried together, and the choice that leaves the best position wins. The usual
+ * choice wins ties. `few` is the older, cheaper planner: the usual choice, attacks only, and each slot protecting.
+ */
+function plan(battle: Battle, side: Side, mode: 'few' | 'all'): string {
+  const req = side.activeRequest as { active?: ActiveRequest[] }
+  const usual = choose(battle, side)
+  if (!req.active) return usual
+  const state = battle.toJSON()
+  const scores = new Map<string, number>()
+  const score = (option: string) => {
+    if (!scores.has(option)) scores.set(option, tryOut(battle, side, state, option))
+    return scores.get(option)!
+  }
+  const best = (options: string[]) => options.reduce((a, b) => (score(b) > score(a) ? b : a), usual)
+  if (mode === 'few') {
+    return best([choose(battle, side, { attacksOnly: true }), choose(battle, side, { protect: 0 }), choose(battle, side, { protect: 1 })])
+  }
+  const parts = usual.split(', ')
+  const together = [...parts]
+  req.active.forEach((active, i) => {
+    if (parts[i] === 'pass') return
+    const suffix = parts[i]!.endsWith(' mega') ? ' mega' : ''
+    const joint = (option: string) => parts.map((part, k) => (k === i ? option : part)).join(', ')
+    // Two Pokémon cannot switch to the same teammate.
+    const options = slotOptions(battle, side, i, active, suffix).filter(o => !o.startsWith('switch') || !parts.includes(o))
+    together[i] = best(options.map(joint)).split(', ')[i]!
+  })
+  // Each slot was judged next to the other's usual choice: check that the two picks also work together.
+  if (together[0]?.startsWith('switch') && together[0] === together[1]) together[1] = parts[1]!
+  return best([...scores.keys(), together.join(', ')])
 }
 
 /** Choices the simulator refused since the module loaded. Tests keep this empty. */
@@ -346,7 +427,10 @@ export function playGame(a: Member[], b: Member[], seed: number, debug?: (log: s
   for (let step = 0; !battle.ended && step < 400; step++) {
     advance(
       battle,
-      side => (settings.plan[side.id as 'p1' | 'p2'] ? plan(battle, side) : choose(battle, side)),
+      (side) => {
+        const mode = settings.plan[side.id as 'p1' | 'p2']
+        return mode === 'none' ? choose(battle, side) : plan(battle, side, mode)
+      },
       (side, choice) => refused.push(`${side.choice.error} << ${choice}`),
     )
   }

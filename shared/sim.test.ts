@@ -43,6 +43,10 @@ Adamant Nature
 // The same Pokémon with no stat points and only their weakest attack.
 const WEAK = STRONG.map(m => ({ ...m, item: '', sp: { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 }, moves: ['Fake Out'] }))
 
+// The default planner takes seconds per game: these tests use the quick one unless they say otherwise.
+const quick = () => Object.assign(sim.settings, { plan: { p1: 'few', p2: 'few' }, tries: 1 })
+quick()
+
 describe('playGame', () => {
   it('is repeatable for a seed', { timeout: 60_000 }, () => {
     const results = [1, 2, 3, 4, 5].map(seed => playGame(STRONG, STRONG, seed))
@@ -72,12 +76,20 @@ describe('playGame', () => {
     let wins = 0
     for (let seed = 0; seed < 30; seed++) {
       const first = seed % 2 === 0
-      sim.settings.plan = { p1: first, p2: !first }
+      sim.settings.plan = first ? { p1: 'few', p2: 'none' } : { p1: 'none', p2: 'few' }
       const result = playGame(STRONG, STRONG, seed)
       wins += first ? result : 1 - result
     }
-    sim.settings.plan = { p1: true, p2: true }
-    expect(wins).toBeGreaterThan(18)
+    quick()
+    // More than half of 30: a small sample, so the bar is "better than even". `pnpm duel` measures the real margin.
+    expect(wins).toBeGreaterThan(15)
+  }, 180_000)
+
+  it('can try every move without a choice the simulator refuses', () => {
+    Object.assign(sim.settings, { plan: { p1: 'all', p2: 'all' }, tries: 3 })
+    for (let i = 0; i < 3; i++) playGame(field[i]!.members, field[i + 5]!.members, i)
+    quick()
+    expect(sim.refused).toEqual([])
   }, 180_000)
 
   it('can be read back as a replay from either seat', () => {

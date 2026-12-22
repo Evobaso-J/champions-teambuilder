@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import baseline from '~~/shared/baseline.json'
 import playbook from '~~/shared/playbook.json'
 import { field, margin } from '~~/shared/field'
 import { readReplay } from '~~/shared/replay'
@@ -14,9 +13,8 @@ const { state, start, reset } = useSimulation()
 watch(team, reset, { deep: true })
 
 const ready = computed(() => team.value.every(m => m.moves.length > 0))
-/** What the top teams score against each other with the same bot. */
-const average = Math.round(100 * baseline.rates.reduce((sum, r) => sum + r, 0) / baseline.rates.length)
-const top = Math.round(100 * Math.max(...baseline.rates))
+/** Every game between two top teams has one winner, so together they average exactly half. */
+const average = 50
 /** A good team is within this many points of the common teams' average. */
 const TOLERANCE = 3
 const target = average - TOLERANCE
@@ -51,7 +49,7 @@ function watch10(row: { title: string, replays: Replay[] }) {
 
 const rows = computed(() => field
   .map((o, i) => ({ names: o.members.map(m => m.species).join(', '), title: `${o.rank}. ${o.author} (${o.record})`, ...state.value.opponents[i]! }))
-  .filter(r => r.games >= 5)
+  .filter(r => r.games > 0)
   .sort((a, b) => a.wins / a.games - b.wins / b.games))
 </script>
 
@@ -90,7 +88,7 @@ const rows = computed(() => field
       <template v-else>
         <UButton
           icon="i-lucide-play"
-          @click="start(team, 100)"
+          @click="start(team, 20)"
         >
           {{ t('winrate.quick') }}
         </UButton>
@@ -98,7 +96,7 @@ const rows = computed(() => field
           color="neutral"
           variant="subtle"
           icon="i-lucide-play"
-          @click="start(team, 400)"
+          @click="start(team, 60)"
         >
           {{ t('winrate.precise') }}
         </UButton>
@@ -125,7 +123,7 @@ const rows = computed(() => field
           {{ t('winrate.progress', { games: state.games, total: state.total }) }}
         </p>
       </div>
-      <dl class="grid grid-cols-3 gap-2 text-center text-sm">
+      <dl class="grid grid-cols-2 gap-2 text-center text-sm">
         <div class="rounded-lg bg-elevated/40 p-2">
           <dt class="text-xs text-muted">
             {{ t('winrate.average') }}
@@ -140,14 +138,6 @@ const rows = computed(() => field
           </dt>
           <dd class="font-semibold tabular-nums">
             {{ target }}%
-          </dd>
-        </div>
-        <div class="rounded-lg bg-elevated/40 p-2">
-          <dt class="text-xs text-muted">
-            {{ t('winrate.top') }}
-          </dt>
-          <dd class="font-semibold tabular-nums">
-            {{ top }}%
           </dd>
         </div>
       </dl>

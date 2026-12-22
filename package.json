@@ -18,7 +18,9 @@
     "prepare": "husky",
     "demo": "DEMO=1 nuxt generate && node scripts/demo.mjs",
     "meta": "node scripts/meta.mjs",
-    "baseline": "jiti scripts/baseline.ts"
+    "baseline": "jiti scripts/baseline.ts",
+    "learnsets": "node scripts/learnsets.mjs",
+    "sprites": "node scripts/sprites.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.23.0",

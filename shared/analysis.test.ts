@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { matchups, roles, speeds, statsOf, typeChart } from './analysis'
-import { battleForme, meta } from './dex'
+import { advicePrompt } from './advice'
+import { battleForme, illegalMoves, legalAbilities, legalMoves, meta } from './dex'
 import { parseTeam } from './team'
 
 const PASTE = `Torkoal @ Choice Specs
@@ -84,6 +85,23 @@ describe('analysis', () => {
     }
     // Sun-boosted Specs Eruption is the hardest hit of this pair.
     expect(result.some(m => m.answer?.move === 'Eruption')).toBe(true)
+  })
+
+  it('knows which moves and abilities a Pokémon can have', () => {
+    expect(legalMoves('Blaziken')).toContain('Protect')
+    expect(legalMoves('Blaziken')).not.toContain('Fake Out')
+    expect(legalMoves('Incineroar')).toContain('Fake Out')
+    expect(legalAbilities('Blaziken')).toEqual(['Blaze', 'Speed Boost'])
+    expect(illegalMoves({ species: 'Blaziken', moves: ['Fake Out', 'Protect'] })).toEqual(['Fake Out'])
+    expect(illegalMoves(torkoal)).toEqual([])
+  })
+
+  it('gives the advice prompt the legal moves, illegal ones and the Mega facts', () => {
+    const prompt = advicePrompt([{ ...torkoal, species: 'Blaziken', moves: ['Fake Out'] }])
+    expect(prompt).toContain('- Blaziken: ')
+    expect(prompt).toContain('Blaziken non può imparare Fake Out')
+    expect(prompt).toMatch(/MEGA: \d+ dei 20 team/)
+    expect(prompt).toContain('POKÉMON DEL META')
   })
 
   it('sorts speeds and gives threats a range', () => {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { statsOf } from '~~/shared/analysis'
-import { ABILITIES, ITEMS, MOVES, NATURES, SPECIES, SP_MAX, SP_TOTAL, STATS, emptyMember } from '~~/shared/dex'
+import { ABILITIES, ITEMS, MOVES, NATURES, SPECIES, SP_MAX, SP_TOTAL, STATS, emptyMember, legalAbilities, legalMoves } from '~~/shared/dex'
 import type { Member } from '~~/shared/dex'
 
 const props = defineProps<{ member: Member }>()
@@ -11,10 +11,22 @@ const m = computed(() => props.member)
 const used = computed(() => STATS.reduce((sum, s) => sum + m.value.sp[s], 0))
 const stats = computed(() => statsOf(m.value))
 const search = computed(() => ({ placeholder: t('form.search') }))
+// Pickers offer only what this Pokémon can have; a Pokémon without data gets the full lists.
+const moves = computed(() => {
+  const known = legalMoves(m.value.species)
+  return known.length ? known : MOVES
+})
+const abilities = computed(() => {
+  const known = legalAbilities(m.value.species)
+  return known.length ? known : ABILITIES
+})
 
 function setSpecies(species: string) {
   m.value.species = species
   m.value.ability = emptyMember(species).ability
+  // Moves the new Pokémon cannot learn would stay hidden in the pickers: drop them.
+  const known = legalMoves(species)
+  if (known.length) m.value.moves = m.value.moves.filter(move => known.includes(move))
 }
 </script>
 
@@ -46,9 +58,7 @@ function setSpecies(species: string) {
       <UFormField :label="t('form.ability')">
         <USelectMenu
           v-model="m.ability"
-          :items="ABILITIES"
-          :search-input="search"
-          virtualize
+          :items="abilities"
           class="w-full"
         />
       </UFormField>
@@ -72,7 +82,7 @@ function setSpecies(species: string) {
           v-for="i in 4"
           :key="i"
           :model-value="m.moves[i - 1]"
-          :items="MOVES"
+          :items="moves"
           :search-input="search"
           :aria-label="t('form.move', { n: i })"
           :placeholder="t('form.move', { n: i })"

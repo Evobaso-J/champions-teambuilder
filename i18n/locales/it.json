@@ -12,7 +12,8 @@
     "remove": "Rimuovi {name}",
     "edit": "Modifica {name}",
     "noItem": "Nessuno strumento",
-    "noMoves": "Nessuna mossa"
+    "noMoves": "Nessuna mossa",
+    "illegal": "Non può imparare: {moves}"
   },
   "import": {
     "title": "Importa un team",
@@ -34,7 +35,7 @@
     "stats": "Statistiche finali",
     "search": "Cerca…",
     "done": "Fatto",
-    "legality": "L'app non controlla se il Pokémon può imparare le mosse scelte."
+    "legality": "Mosse e abilità mostrate sono quelle che questo Pokémon può avere in Champions."
   },
   "stat": {
     "hp": "PS",
@@ -97,7 +98,7 @@
     "keyHint": "Serve la chiave dell'app per usare i consigli.",
     "unavailable": "I consigli non sono ancora configurati su questo sito.",
     "failed": "Richiesta non riuscita. Riprova tra poco.",
-    "disclaimer": "I consigli possono contenere errori: verifica mosse e strumenti nel gioco."
+    "disclaimer": "I consigli possono contenere errori: verificali nel gioco."
   },
   "winrate": {
     "intro": "Il tuo team gioca partite simulate contro i {teams} team più comuni del formato. Gli avversari più usati capitano più spesso. Si gioca in questo browser.",

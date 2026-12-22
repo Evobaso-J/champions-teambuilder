@@ -1,0 +1,27 @@
+// Downloads one sprite per Champions Pokémon from Pokémon Showdown into public/sprites/.
+// Files are named by the Pokémon's id (`toID(name)`), so the app needs no lookup table.
+// Usage: pnpm sprites
+import { mkdirSync, writeFileSync } from 'node:fs'
+import calc from '@smogon/calc'
+import { Dex } from '@pkmn/sim'
+import * as champions from '@pkmn/mods/champions'
+
+const dex = Dex.mod('champions', champions)
+const out = new URL('../public/sprites/', import.meta.url)
+mkdirSync(out, { recursive: true })
+
+const missing = []
+const queue = [...calc.Generations.get(0).species].map(s => s.name)
+await Promise.all(Array.from({ length: 6 }, async () => {
+  for (let name = queue.pop(); name; name = queue.pop()) {
+    // The pixel-art set first; the newest forms only exist in the larger "dex" set.
+    let res
+    for (const folder of ['gen5', 'dex']) {
+      res = await fetch(`https://play.pokemonshowdown.com/sprites/${folder}/${dex.species.get(name).spriteid}.png`)
+      if (res.ok) break
+    }
+    if (res.ok) writeFileSync(new URL(`${calc.toID(name)}.png`, out), Buffer.from(await res.arrayBuffer()))
+    else missing.push(name)
+  }
+}))
+console.log(`missing ${missing.length}: ${missing.join(', ')}`)

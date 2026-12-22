@@ -1,5 +1,6 @@
 import { Generations, toID } from '@smogon/calc'
 import type { StatsTable, StatID } from '@smogon/calc'
+import learnsets from './learnsets.json'
 import metaJson from './meta.json'
 
 /** Pokémon Champions is generation 0 in the damage calculator. */
@@ -41,10 +42,23 @@ export const meta: Meta = metaJson
 
 export const emptySp = (): StatsTable => ({ hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 })
 
+const legal: Record<string, { moves: number[], abilities: string[] }> = learnsets.species
+
+/** Moves the Pokémon can have in Champions, by Showdown's validator. Empty when the Pokémon is not covered. */
+export const legalMoves = (species: string): string[] => (legal[species]?.moves ?? []).map(i => learnsets.moves[i]!)
+export const legalAbilities = (species: string): string[] => legal[species]?.abilities ?? []
+/** The member's moves it cannot learn. A Pokémon without data is not judged. */
+export function illegalMoves(m: Pick<Member, 'species' | 'moves'>): string[] {
+  const known = legalMoves(m.species)
+  return known.length ? m.moves.filter(move => !known.includes(move)) : []
+}
+
+export const isMegaStone = (item: string) => !!gen.items.get(toID(item))?.megaStone
+
 export const emptyMember = (species: string): Member => ({
   species,
   item: '',
-  ability: gen.species.get(toID(species))?.abilities?.[0] ?? '',
+  ability: legalAbilities(species)[0] ?? gen.species.get(toID(species))?.abilities?.[0] ?? '',
   nature: 'Hardy',
   moves: [],
   sp: emptySp(),

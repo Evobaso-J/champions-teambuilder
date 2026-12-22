@@ -38,6 +38,8 @@ export default defineNuxtConfig({
      */
     typeCheck: true,
   },
+  // The simulator copies a battle by class name ("[Pokemon:p1a]"), so minified builds must keep those names.
+  vite: { build: { rolldownOptions: { output: { keepNames: true } } } },
   // System fonts: no font download at build time or in the browser.
   ui: { fonts: false },
   // Icons ship inside the bundle instead of being fetched from the Iconify API.

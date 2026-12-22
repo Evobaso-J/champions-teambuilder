@@ -13,6 +13,7 @@ pnpm test run   # tests
 pnpm meta       # refresh shared/meta.json and shared/teams.json from Pikalytics
 pnpm playbook   # refresh shared/playbook.json: players' habits from public Showdown replays
 pnpm fidelity   # compare the bot's play with the playbook
+pnpm duel       # planning bot against non-planning bot, same teams
 pnpm baseline   # replay the top teams against each other, into shared/baseline.json (a minute)
 pnpm learnsets  # refresh shared/learnsets.json: legal moves and abilities per Pokémon
 pnpm sprites    # refresh public/sprites.webp from Pokémon Showdown (needs Python with Pillow)
@@ -54,6 +55,12 @@ Games run in the browser; the simulator is a separate chunk loaded on first use.
 - `pnpm fidelity` plays the field against itself and compares the bot's rates with the
   playbook's. With the playbook the mean gap is 8.9 points on move choice (13.9 without), 7.1 on
   leads (12.5) and 1.7 on switch rate (9.5). It measures resemblance, not playing strength.
+- Before each turn the bot also plans: it copies the battle, tries its usual choice, an
+  attacks-only one and each slot protecting, plays two turns ahead with both sides on their
+  habits, and keeps the option that leaves the best position. Misses, added effects, speed order
+  and next-turn payoffs (a Speed Boost gained behind Protect) come from the simulator itself.
+  `pnpm duel` plays each top team against itself with only one side planning: the planner won
+  75% of 100 games. Planning costs about half a second per game.
 - `shared/baseline.json` holds each top team's win rate against the others with this bot.
 - The bot is not validated: on an earlier field of 20 ladder teams its win rates did not follow
   the teams' real results (rank correlation -0.16). The tab is marked experimental for that reason.

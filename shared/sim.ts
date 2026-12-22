@@ -13,15 +13,14 @@ import playbookJson from './playbook.json'
 
 Dex.mod('champions' as ID, champions as unknown as ModData)
 
-const base = Dex.formats.get('gen9doublescustomgame')
-/** The in-game rules that matter to a simulated game: bring 6, pick 4, level 50. */
-const format = Object.assign(Object.create(Object.getPrototypeOf(base)), base, {
-  id: 'championsdoubles',
+// The in-game rules that matter to a simulated game: bring 6, pick 4, level 50.
+Dex.formats.extend([{
   name: 'Champions Doubles',
   mod: 'champions',
+  gameType: 'doubles',
   ruleset: ['Team Preview', 'Cancel Mod', 'Picked Team Size = 4', 'Adjust Level = 50'],
-  ruleTable: null,
-})
+} as never])
+const FORMAT = 'championsdoubles' as ID
 
 type Sim = Battle['sides'][number]['pokemon'][number]
 type Side = Battle['sides'][number]
@@ -72,8 +71,12 @@ const alive = (list: Sim[]) => list.filter(p => p && !p.fainted)
 interface Habits { bring: number, lead: number, switch: number, first: Record<string, number>, later: Record<string, number> }
 /** How real players use each Pokémon, measured on replays by scripts/playbook.mjs. */
 const playbook: { switch: number, species: Record<string, Habits>, moves: Record<string, number[]> } = playbookJson
-/** Turn the playbook off to measure what it changes: the bot then plays on damage alone. */
-export const settings = { playbook: true }
+/**
+ * Switches to measure what each part of the bot changes.
+ * `playbook` off: it plays on damage alone. `plan` off for a side: that side does not look ahead.
+ * `depth` is how many turns the planner plays ahead, `tries` how often it tries each option with different luck.
+ */
+export const settings = { playbook: true, plan: { p1: true, p2: true }, depth: 2, tries: 1 }
 
 const habits = (p: Sim) => (settings.playbook ? playbook.species[p.set.species] : undefined)
 /**
@@ -128,7 +131,7 @@ interface ActiveRequest {
 }
 
 /** Picks one move for an active Pokémon. `planned` holds the damage its partner already aimed at each foe. */
-function pickMove(battle: Battle, side: Side, me: Sim, req: ActiveRequest, planned: Map<Sim, number>): string {
+function pickMove(battle: Battle, side: Side, me: Sim, req: ActiveRequest, planned: Map<Sim, number>, attacksOnly = false): string {
   const foes = alive(side.foe.active)
   const ally = alive(side.active).find(p => p !== me)
   const left = (t: Sim) => Math.max(0, t.hp / t.maxhp - (planned.get(t) ?? 0))
@@ -153,7 +156,7 @@ function pickMove(battle: Battle, side: Side, me: Sim, req: ActiveRequest, plann
     const n = i + 1
     const usual = habit(me, move.name)
     if (move.category === 'Status') {
-      if (status) return
+      if (status || attacksOnly) return
       if (move.stallingMove) {
         // Protect: twice as often as usual when a foe can knock this Pokémon out, half as often otherwise.
         const inDanger = foes.some(f => bestDamage(battle, f, me) >= me.hp / me.maxhp)
@@ -231,7 +234,10 @@ function pickRetreat(battle: Battle, side: Side, me: Sim, req: ActiveRequest, ta
   if (battle.prng.random() < rate * (better ? 2.5 : 0.3)) return next.p
 }
 
-function choose(battle: Battle, side: Side): string {
+/** A variation on the usual choice, for the planner to try: no status moves, or one slot protecting. */
+interface Variation { attacksOnly?: boolean, protect?: number }
+
+function choose(battle: Battle, side: Side, vary: Variation = {}): string {
   const req = side.activeRequest as { teamPreview?: boolean, forceSwitch?: boolean[], active?: ActiveRequest[] }
   if (req.teamPreview) return pickTeam(battle, side)
   if (req.forceSwitch) return pickSwitches(battle, side, req.forceSwitch)
@@ -242,15 +248,89 @@ function choose(battle: Battle, side: Side): string {
   return (req.active ?? []).map((active, i) => {
     const me = side.active[i]
     if (!me || me.fainted || me.volatiles.commanding) return 'pass'
-    const retreat = pickRetreat(battle, side, me, active, incoming)
+    const evolve = mega && active.canMegaEvo
+    const suffix = evolve ? ' mega' : ''
+    if (vary.protect === i) {
+      const n = active.moves.findIndex(m => !m.disabled && m.pp !== 0 && battle.dex.moves.get(m.id).stallingMove)
+      if (n >= 0 && !me.volatiles.stall) {
+        if (evolve) mega = false
+        return `move ${n + 1}${suffix}`
+      }
+    }
+    const retreat = !vary.attacksOnly && pickRetreat(battle, side, me, active, incoming)
     if (retreat) {
       incoming.add(retreat)
       return `switch ${side.pokemon.indexOf(retreat) + 1}`
     }
-    const evolve = mega && active.canMegaEvo
     if (evolve) mega = false
-    return pickMove(battle, side, me, active, planned) + (evolve ? ' mega' : '')
+    return pickMove(battle, side, me, active, planned, vary.attacksOnly) + suffix
   }).join(', ')
+}
+
+/**
+ * Lets every side that owes a choice make one, then runs the turn. All sides decide before any
+ * choice is handed in, so nobody plans knowing what the other just picked.
+ * A refused choice falls back to the default one.
+ */
+function advance(battle: Battle, pick: (side: Side) => string, onRefused?: (side: Side, choice: string) => void) {
+  // Nobody reads the log as it grows, and the simulator takes a long unread log for a runaway loop.
+  battle.sentLogPos = battle.log.length
+  const choices = battle.sides
+    .filter(side => side.activeRequest && !side.activeRequest.wait && !side.isChoiceDone())
+    .map(side => ({ side, choice: pick(side) }))
+  for (const { side, choice } of choices) {
+    if (!side.choose(choice)) {
+      onRefused?.(side, choice)
+      side.choose('default')
+    }
+  }
+  if (battle.allChoicesDone()) battle.commitChoices()
+}
+
+/** How good the position is for `side`: HP and Pokémon left on each side, or the result when the game is over. */
+function standing(battle: Battle, side: Side): number {
+  if (battle.ended) return battle.winner === side.name ? 10 : battle.winner ? -10 : 0
+  const value = (s: Side) => alive(s.pokemon).reduce((sum, p) => sum + 0.5 + p.hp / p.maxhp, 0)
+  return value(side) - value(side.foe)
+}
+
+/**
+ * Chooses by trying options in copies of the battle: the usual choice, attacking only, and each
+ * slot protecting. Each copy plays `settings.depth` turns with both sides on their habits, so misses, added
+ * effects, speed order and next turn's consequences (a Speed Boost gained behind Protect) all count.
+ * The option that leaves the best position on average wins; the usual choice wins ties.
+ */
+function plan(battle: Battle, side: Side): string {
+  const req = side.activeRequest as { active?: ActiveRequest[] }
+  if (!req.active) return choose(battle, side)
+  const options = [...new Set([
+    choose(battle, side),
+    choose(battle, side, { attacksOnly: true }),
+    choose(battle, side, { protect: 0 }),
+    choose(battle, side, { protect: 1 }),
+  ])]
+  if (options.length === 1) return options[0]!
+  const state = battle.toJSON()
+  let best = { option: options[0]!, score: -Infinity }
+  for (const option of options) {
+    let total = 0
+    for (let attempt = 0; attempt < settings.tries; attempt++) {
+      const copy = Battle.fromJSON(state)
+      // Different luck per try, the same for every option so they are compared fairly.
+      for (let i = 0; i < attempt * 7; i++) copy.prng.random()
+      const me = copy.sides[side.n]!
+      const target = copy.turn + settings.depth
+      let first = true
+      for (let step = 0; !copy.ended && copy.turn < target && step < 12; step++) {
+        advance(copy, s => (first && s === me && s.activeRequest === me.activeRequest && !(s.activeRequest as { forceSwitch?: unknown }).forceSwitch ? option : choose(copy, s)))
+        first = false
+      }
+      total += standing(copy, me)
+    }
+    // The usual choice comes first, so a later option must be strictly better to replace it.
+    if (total > best.score) best = { option, score: total }
+  }
+  return best.option
 }
 
 /** Choices the simulator refused since the module loaded. Tests keep this empty. */
@@ -258,20 +338,15 @@ export const refused: string[] = []
 
 /** Plays one game. Returns 1 when `a` wins, 0 when `b` wins, 0.5 for a tie or a game that never ends. */
 export function playGame(a: Member[], b: Member[], seed: number, debug?: (log: string[]) => void): number {
-  const battle = new Battle({ format, formatid: format.id, seed: [seed, seed >>> 8, seed >>> 16, 1].map(x => x & 0xffff).join(',') as PRNGSeed })
+  const battle = new Battle({ formatid: FORMAT, seed: [seed, seed >>> 8, seed >>> 16, 1].map(x => x & 0xffff).join(',') as PRNGSeed })
   battle.setPlayer('p1', { name: 'a', team: a.map(toSet) })
   battle.setPlayer('p2', { name: 'b', team: b.map(toSet) })
   for (let step = 0; !battle.ended && step < 400; step++) {
-    for (const side of battle.sides) {
-      const req = side.activeRequest
-      if (!req || req.wait || side.isChoiceDone()) continue
-      // A choice the simulator refuses (a rare edge case of the bot) falls back to its default one.
-      if (!side.choose(choose(battle, side))) {
-        refused.push(`${side.choice.error} << ${choose(battle, side)}`)
-        side.choose('default')
-      }
-    }
-    if (battle.allChoicesDone()) battle.commitChoices()
+    advance(
+      battle,
+      side => (settings.plan[side.id as 'p1' | 'p2'] ? plan(battle, side) : choose(battle, side)),
+      (side, choice) => refused.push(`${side.choice.error} << ${choice}`),
+    )
   }
   if (debug) debug(battle.log)
   return battle.winner === 'a' ? 1 : battle.winner === 'b' ? 0 : 0.5

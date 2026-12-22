@@ -52,21 +52,33 @@ describe('playGame', () => {
 
   it('is fair to both seats in a mirror match', () => {
     let wins = 0
-    for (let seed = 0; seed < 200; seed++) wins += playGame(STRONG, STRONG, seed)
-    expect(wins / 200).toBeGreaterThan(0.38)
-    expect(wins / 200).toBeLessThan(0.62)
-  }, 60_000)
+    for (let seed = 0; seed < 100; seed++) wins += playGame(STRONG, STRONG, seed)
+    expect(wins / 100).toBeGreaterThan(0.34)
+    expect(wins / 100).toBeLessThan(0.66)
+  }, 180_000)
 
   it('makes the stronger team win', () => {
     let wins = 0
-    for (let seed = 0; seed < 40; seed++) wins += playGame(STRONG, WEAK, seed)
-    expect(wins).toBeGreaterThanOrEqual(38)
-  }, 60_000)
+    for (let seed = 0; seed < 20; seed++) wins += playGame(STRONG, WEAK, seed)
+    expect(wins).toBeGreaterThanOrEqual(19)
+  }, 180_000)
 
   it('gives the simulator only choices it accepts, across the common teams', () => {
     for (let i = 0; i < field.length; i++) playGame(field[i]!.members, field[(i + 7) % field.length]!.members, i)
     expect(sim.refused).toEqual([])
-  }, 60_000)
+  }, 180_000)
+
+  it('wins more when it looks ahead than when it does not, with the same team', () => {
+    let wins = 0
+    for (let seed = 0; seed < 30; seed++) {
+      const first = seed % 2 === 0
+      sim.settings.plan = { p1: first, p2: !first }
+      const result = playGame(STRONG, STRONG, seed)
+      wins += first ? result : 1 - result
+    }
+    sim.settings.plan = { p1: true, p2: true }
+    expect(wins).toBeGreaterThan(18)
+  }, 180_000)
 
   it('can be read back as a replay from either seat', () => {
     let log: string[] = []

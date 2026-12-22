@@ -22,7 +22,8 @@
     "learnsets": "node scripts/learnsets.mjs",
     "sprites": "node scripts/sprites.mjs && python3 scripts/sprite-sheet.py",
     "playbook": "node scripts/playbook.mjs",
-    "fidelity": "jiti scripts/fidelity.ts"
+    "fidelity": "jiti scripts/fidelity.ts",
+    "duel": "jiti scripts/duel.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.23.0",

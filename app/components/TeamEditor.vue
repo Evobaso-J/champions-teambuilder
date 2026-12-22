@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { toID } from '@smogon/calc'
 import { SPECIES, battleForme, emptyMember, illegalMoves, typesOf } from '~~/shared/dex'
 import { parseTeam } from '~~/shared/team'
 
@@ -59,14 +58,6 @@ Timid Nature
 
 const { t } = useI18n()
 const team = useTeam()
-const sprites = `${useRuntimeConfig().app.baseURL}sprites/`
-
-function baseSprite(event: Event, species: string) {
-  const img = event.target as HTMLImageElement
-  const base = `${sprites}${toID(species)}.png`
-  if (!img.src.endsWith(base)) img.src = base
-}
-
 const editing = ref(-1)
 const editOpen = computed({ get: () => editing.value >= 0, set: (open) => { if (!open) editing.value = -1 } })
 
@@ -152,16 +143,7 @@ function confirmImport() {
         :key="i"
         class="flex items-start gap-2 rounded-lg border border-default bg-elevated/40 p-3"
       >
-        <!-- A few new Megas have no sprite yet: they show their base form's. -->
-        <img
-          :src="`${sprites}${toID(battleForme(m.species, m.item))}.png`"
-          alt=""
-          width="48"
-          height="48"
-          loading="lazy"
-          class="size-12 shrink-0 object-contain [image-rendering:pixelated]"
-          @error="baseSprite($event, m.species)"
-        >
+        <PokemonSprite :species="battleForme(m.species, m.item)" />
         <button
           type="button"
           class="min-w-0 flex-1 space-y-1 text-left"

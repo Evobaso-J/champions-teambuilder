@@ -12,10 +12,13 @@ pnpm dev        # dev server
 pnpm test run   # tests
 pnpm meta       # refresh shared/meta.json and shared/teams.json from public Pokémon Showdown replays
 pnpm baseline   # replay the common teams against each other, into shared/baseline.json (minutes)
+pnpm learnsets  # refresh shared/learnsets.json: legal moves and abilities per Pokémon
+pnpm sprites    # refresh public/sprites.webp from Pokémon Showdown (needs Python with Pillow)
 pnpm demo       # static build that runs from any folder, in .output/public
 ```
 
-`pnpm meta` needs network access to `replay.pokemonshowdown.com`. Behind an HTTPS proxy, run it
+`pnpm meta` needs network access to `replay.pokemonshowdown.com`, `pnpm sprites` to
+`play.pokemonshowdown.com`. Behind an HTTPS proxy, run it
 with `NODE_USE_ENV_PROXY=1`.
 
 ## Data

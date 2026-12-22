@@ -10,6 +10,8 @@ export default defineNuxtConfig({
   css: ['~/assets/css/main.css'],
   devtools: { enabled: true },
   app: {
+    // Claude artifacts reserve folder names that start with an underscore.
+    buildAssetsDir: demo ? '/assets/' : '/_nuxt/',
     head: {
       title: 'Champions Team Builder',
       htmlAttrs: { lang: 'it' },

@@ -10,10 +10,10 @@ const SEARCH = 'Team builder for Pokémon Champions doubles. Add up to six Poké
   + 'and ask Claude for suggested changes. Mobile-first single page in Italian.'
 
 const html = readFileSync(new URL('index.html', dir), 'utf8')
-  .replaceAll(/(href|src)="\/_nuxt\//g, '$1="./_nuxt/')
-  .replace('"#entry":"/_nuxt/', '"#entry":"./_nuxt/')
+  .replaceAll(/(href|src)="\/assets\//g, '$1="./assets/')
+  .replace('"#entry":"/assets/', '"#entry":"./assets/')
   .replace('baseURL:"/"', 'baseURL:location.pathname.replace(/[^/]*$/,"")')
   .replace('</title>', `</title><meta name="claude:search" content="${SEARCH}">`)
-if (!html.includes('baseURL:location.pathname') || html.includes('="/_nuxt/')) throw new Error('Nuxt changed its page layout: update scripts/demo.mjs')
+if (!html.includes('baseURL:location.pathname') || html.includes('="/assets/')) throw new Error('Nuxt changed its page layout: update scripts/demo.mjs')
 writeFileSync(new URL('index.html', dir), html)
 for (const extra of ['200.html', '404.html']) rmSync(new URL(extra, dir), { force: true })

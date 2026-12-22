@@ -26,7 +26,11 @@ const tabs = computed(() => [
           {{ t('subtitle') }}
         </p>
         <p class="text-xs text-dimmed">
-          {{ meta.format }} · {{ t('meta', { games: meta.games, updated: meta.updated }) }}
+          {{ meta.format }} · {{ t('meta', { updated: meta.updated }) }}
+          <a
+            :href="meta.url"
+            class="underline"
+          >{{ meta.source }}</a>
         </p>
       </header>
 

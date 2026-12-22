@@ -100,14 +100,14 @@ describe('analysis', () => {
     const prompt = advicePrompt([{ ...torkoal, species: 'Blaziken', moves: ['Fake Out'] }])
     expect(prompt).toContain('- Blaziken: ')
     expect(prompt).toContain('Blaziken non può imparare Fake Out')
-    expect(prompt).toMatch(/MEGA: \d+ dei 20 team/)
+    expect(prompt).toMatch(/MEGA: \d+ dei \d+ migliori team/)
     expect(prompt).toContain('POKÉMON DEL META')
   })
 
-  it('sorts speeds and gives threats a range', () => {
+  it('sorts speeds, with threats at their most common build', () => {
     const rows = speeds(members, meta.pokemon.slice(0, 5))
     expect(rows.map(r => r.speed)).toEqual([...rows.map(r => r.speed)].sort((a, b) => b - a))
-    const threat = rows.find(r => !r.mine)!
-    expect(threat.min).toBeLessThan(threat.speed)
+    // Rillaboom: base 85 Speed, and the ladder's top spread puts 2 points there with a neutral nature.
+    expect(rows.find(r => r.name === 'Rillaboom')?.speed).toBe(85 + meta.pokemon.find(p => p.name === 'Rillaboom')!.spread.spe + 20)
   })
 })

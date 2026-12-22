@@ -1,10 +1,10 @@
 import teamsJson from './teams.json'
 import type { Member } from './dex'
 
-/** A full team seen in public replays, with how often it appeared and how it did there. */
-export interface Opponent { games: number, wins: number, members: Member[] }
+/** One of the best recent tournament teams, as Pikalytics ranks them. */
+export interface Opponent { rank: number, author: string, record: string, archetypes: string, members: Member[] }
 
-/** The most common teams of the format: the field a simulated team plays against. */
+/** The ten best tournament teams of the format: the field a simulated team plays against. */
 export const field: Opponent[] = teamsJson
 
 /** Small seeded generator, so a simulation can be repeated. */
@@ -17,11 +17,8 @@ export function mulberry32(seed: number) {
   }
 }
 
-/** Picks an opponent index, more often the teams that are played more. */
-export function pickOpponent(random: () => number): number {
-  let roll = random() * field.reduce((sum, t) => sum + t.games, 0)
-  return field.findIndex(t => (roll -= t.games) < 0)
-}
+/** Picks an opponent index, every team as often as the others. */
+export const pickOpponent = (random: () => number) => Math.floor(random() * field.length)
 
 /** Half-width of the 95% interval of a win rate measured over `games` games, in points. */
 export const margin = (rate: number, games: number) => (games ? 196 * Math.sqrt(rate * (1 - rate) / games) : 0)

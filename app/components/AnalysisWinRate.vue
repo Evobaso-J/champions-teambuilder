@@ -10,9 +10,8 @@ const { state, start, reset } = useSimulation()
 watch(team, reset, { deep: true })
 
 const ready = computed(() => team.value.every(m => m.moves.length > 0))
-const weight = field.reduce((sum, o) => sum + o.games, 0)
-/** What the common teams score against each other with the same bot, weighted by how often they are played. */
-const average = Math.round(100 * field.reduce((sum, o, i) => sum + o.games * baseline.rates[i]!, 0) / weight)
+/** What the top teams score against each other with the same bot. */
+const average = Math.round(100 * baseline.rates.reduce((sum, r) => sum + r, 0) / baseline.rates.length)
 const top = Math.round(100 * Math.max(...baseline.rates))
 /** A good team is within this many points of the common teams' average. */
 const TOLERANCE = 3
@@ -22,7 +21,7 @@ const rate = computed(() => (state.value.games ? state.value.wins / state.value.
 const percent = computed(() => Math.round(100 * rate.value))
 const error = computed(() => Math.round(margin(rate.value, state.value.games)))
 const rows = computed(() => field
-  .map((o, i) => ({ names: o.members.map(m => m.species).join(', '), share: Math.round(100 * o.games / weight), ...state.value.opponents[i]! }))
+  .map((o, i) => ({ names: o.members.map(m => m.species).join(', '), title: `${o.rank}. ${o.author} (${o.record})`, ...state.value.opponents[i]! }))
   .filter(r => r.games >= 5)
   .sort((a, b) => a.wins / a.games - b.wins / b.games))
 </script>
@@ -34,7 +33,7 @@ const rows = computed(() => field
       variant="subtle"
       icon="i-lucide-flask-conical"
       :title="t('winrate.experimental')"
-      :description="t('winrate.caveat', { agreement: baseline.agreement })"
+      :description="t('winrate.caveat')"
     />
     <p class="text-sm text-muted">
       {{ t('winrate.intro', { teams: field.length }) }}
@@ -131,10 +130,13 @@ const rows = computed(() => field
         <ul class="divide-y divide-default text-sm">
           <li
             v-for="row in rows"
-            :key="row.names"
+            :key="row.title"
             class="flex items-start justify-between gap-3 py-2"
           >
-            <span class="min-w-0 text-muted">{{ row.names }}</span>
+            <span class="min-w-0">
+              <span class="block font-medium">{{ row.title }}</span>
+              <span class="block text-muted">{{ row.names }}</span>
+            </span>
             <span class="shrink-0 text-right tabular-nums">
               <strong :class="row.wins / row.games < 0.4 ? 'text-error' : ''">{{ Math.round(100 * row.wins / row.games) }}%</strong>
               <span class="block text-xs text-dimmed">{{ t('winrate.of', { games: row.games }) }}</span>

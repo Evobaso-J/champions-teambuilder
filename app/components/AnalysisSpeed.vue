@@ -29,7 +29,7 @@ const rows = computed(() => (trickRoom.value ? [...speeds.value].reverse() : spe
             variant="subtle"
           >{{ t('speed.yours') }}</UBadge>
         </span>
-        <span class="tabular-nums">{{ row.min === undefined ? row.speed : `${row.min}–${row.speed}` }}</span>
+        <span class="tabular-nums">{{ row.speed }}</span>
       </li>
     </ol>
   </div>

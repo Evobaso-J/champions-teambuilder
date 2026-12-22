@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import type { StatsTable } from '@smogon/calc'
 import type { Hit } from '~~/shared/analysis'
+import { STATS } from '~~/shared/dex'
 import { THREATS } from '~~/shared/advice'
 
 const { t } = useI18n()
@@ -10,6 +12,7 @@ const SOLID = 50
 const weak = computed(() => matchups.value.filter(m => (m.answer?.max ?? 0) < SOLID).length)
 const ko = computed(() => matchups.value.filter(m => m.kos.length).length)
 const range = (h: Hit) => `${h.min}–${h.max}%`
+const spread = (sp: StatsTable) => STATS.filter(s => sp[s]).map(s => `${sp[s]} ${t(`stat.${s}`)}`).join(' / ')
 </script>
 
 <template>
@@ -30,10 +33,13 @@ const range = (h: Hit) => `${h.min}–${h.max}%`
           <h3 class="font-medium">
             {{ m.threat.name }}
           </h3>
-          <span class="text-xs text-muted">{{ t('threats.usage', { pct: m.threat.usage }) }}</span>
+          <span class="text-xs text-muted">{{ t('threats.usage', { pct: m.threat.usage, win: m.threat.winRate }) }}</span>
         </div>
         <p class="text-xs text-dimmed">
           {{ [m.threat.items[0]?.name, ...m.threat.moves.slice(0, 4).map(x => x.name)].filter(Boolean).join(' · ') }}
+        </p>
+        <p class="text-xs text-dimmed">
+          {{ t('threats.build', { nature: m.threat.nature, spread: spread(m.threat.spread), share: m.threat.spreadShare }) }}
         </p>
         <dl class="grid gap-2 text-sm sm:grid-cols-2">
           <div>

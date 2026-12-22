@@ -21,21 +21,28 @@ export interface Member {
 }
 
 export interface Share { name: string, pct: number }
+/** A commonly used Pokémon, as Pikalytics reports it. */
 export interface Threat {
   name: string
+  /** Share of teams that carry it, and how often those teams win, in %. */
   usage: number
-  sheets: number
+  winRate: number
   items: Share[]
   abilities: Share[]
-  natures: Share[]
   moves: Share[]
+  /** The most common nature and stat points on the in-game ladder, and their share in %. */
+  nature: string
+  natureShare: number
+  spread: StatsTable
+  spreadShare: number
 }
 export interface Meta {
   format: string
   source: string
+  url: string
   updated: string
-  games: number
-  teams: number
+  /** How many of the listed top tournament teams carry two or more Mega Stones. */
+  doubleMega: { teams: number, of: number }
   pokemon: Threat[]
 }
 export const meta: Meta = metaJson

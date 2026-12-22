@@ -1,157 +1,142 @@
-// Builds shared/meta.json and shared/teams.json from public Pokémon Showdown replays.
-// Usage: node scripts/meta.mjs [pagesPerFormat=20]
-// Usage counts come from team preview of both formats; sets come only from the
-// Bo3 format, where Open Team Sheets are forced and logs carry `|showteam|`.
-// teams.json holds the most common full teams, the opponents of simulated games.
+// Builds shared/meta.json and shared/teams.json from Pikalytics' pages for AI agents
+// (https://www.pikalytics.com/ai, Markdown). Usage: pnpm meta
+// meta.json: usage, win rate, common moves, items, abilities and the top ladder spread of the
+// most used Pokémon. teams.json: the ten best tournament teams, the field of simulated games.
 import { writeFileSync } from 'node:fs'
 import calc from '@smogon/calc'
 
-const FORMATS = ['gen9championsvgc2026regmd', 'gen9championsvgc2026regmdbo3']
-const PAGES = Number(process.argv[2] ?? 20)
+const FORMAT = 'gen9championsvgc2026regmd'
+const SITE = 'https://www.pikalytics.com/ai'
 const TOP = 40
-const TOP_TEAMS = 20
-const API = 'https://replay.pokemonshowdown.com'
+const TOP_TEAMS = 10
 const gen = calc.Generations.get(0)
 
 const sleep = ms => new Promise(r => setTimeout(r, ms))
-async function get(url, json) {
-  for (let attempt = 0; attempt < 3; attempt++) {
-    try {
-      const res = await fetch(url)
-      if (res.ok) return json ? await res.json() : await res.text()
-      if (res.status === 404) return null
-    }
-    catch { /* retry */ }
-    await sleep(1000 * (attempt + 1))
-  }
-  return null
-}
-
-async function listReplays(format) {
-  const ids = []
-  let before
-  for (let page = 0; page < PAGES; page++) {
-    const rows = await get(`${API}/search.json?format=${format}${before ? `&before=${before}` : ''}`, true)
-    if (!rows?.length) break
-    ids.push(...rows.slice(0, 50).map(r => r.id))
-    if (rows.length < 51) break
-    before = rows[49].uploadtime
-  }
-  return ids
+async function page(path) {
+  await sleep(300) // one request at a time, a few per second: this is someone else's server
+  const res = await fetch(`${SITE}/${path}`, { headers: { 'user-agent': 'champions-teambuilder data refresh' } })
+  if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`)
+  return res.text()
 }
 
 /** The name the calc knows, or null when Champions does not have it. */
 const named = (kind, raw) => gen[kind].get(calc.toID(raw))?.name ?? null
+/** "Garchomp-Mega-Z" in a team list is a Garchomp holding its stone. */
+const baseName = raw => named('species', raw.trim().replace(/-Mega(-[XYZ])?$/, ''))
 
-const count = (map, key) => key && map.set(key, (map.get(key) ?? 0) + 1)
-const top = (map, total, n) => [...map].sort((a, b) => b[1] - a[1]).slice(0, n)
-  .map(([name, c]) => ({ name, pct: Math.round(100 * c / total) }))
-
-/**
- * Team sheets never show stat points, so every sheet gets the textbook spread for its nature:
- * 32 in the attacking stat, then 32 in Speed (fast natures), a defence (defensive natures) or HP.
- */
-function guessSp(nature, moves) {
-  const { plus, minus } = gen.natures.get(calc.toID(nature)) ?? {}
-  const physical = moves.filter(m => gen.moves.get(calc.toID(m))?.category === 'Physical').length
-  const special = moves.filter(m => gen.moves.get(calc.toID(m))?.category === 'Special').length
-  const attack = plus === 'atk' || plus === 'spa' ? plus : minus === 'atk' ? 'spa' : minus === 'spa' ? 'atk' : physical >= special ? 'atk' : 'spa'
-  const sp = { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 }
-  if (plus === 'def' || plus === 'spd') Object.assign(sp, { hp: 32, [plus]: 32, [attack]: 2 })
-  else if (plus === 'spe') Object.assign(sp, { [attack]: 32, spe: 32, hp: 2 })
-  else Object.assign(sp, { [attack]: 32, hp: 32, [minus === 'spe' ? 'def' : 'spe']: 2 })
-  return sp
+/** Rows of the first Markdown table under `heading`, as arrays of cell text. Escaped pipes stay in their cell. */
+function table(markdown, heading) {
+  const start = markdown.indexOf(heading)
+  if (start < 0) throw new Error(`Pikalytics changed its layout: no "${heading}"`)
+  return markdown.slice(start).split('\n').slice(1)
+    .filter((line, i, all) => line.startsWith('|') && all.slice(0, i).every(l => !l.startsWith('## ')))
+    .slice(2)
+    .map(line => line.replaceAll('\\|', '\u0000').split('|').slice(1, -1).map(c => c.replaceAll('\u0000', '|').trim()))
 }
 
-const usage = new Map()
-const sets = new Map()
-const sheets = new Map()
-let teams = 0
-let games = 0
-let newest = 0
+/** "- **Close Combat**: 99.677%" lines under a heading. */
+function shares(markdown, heading, kind, max) {
+  const section = markdown.split(`## ${heading}\n`)[1]?.split('\n## ')[0] ?? ''
+  return [...section.matchAll(/^- \*\*(.+?)\*\*: ([\d.]+)%/gm)]
+    .map(([, name, pct]) => ({ name: named(kind, name), pct: Math.round(Number(pct)) }))
+    .filter(s => s.name)
+    .slice(0, max)
+}
 
-function readLog(log) {
-  games++
-  const time = Number(/^\|t:\|(\d+)/m.exec(log)?.[1] ?? 0)
-  if (time > newest) newest = time
-  const seen = { p1: new Set(), p2: new Set() }
-  for (const [, side, details] of log.matchAll(/^\|poke\|(p[12])\|([^|]+)/gm)) {
-    // "Urshifu-*" style wildcards and gender/level suffixes are not part of the name.
-    const name = named('species', details.split(',')[0].replace(/-\*$/, ''))
-    if (name) seen[side].add(name)
+const STATS = { HP: 'hp', Atk: 'atk', Def: 'def', SpA: 'spa', SpD: 'spd', Spe: 'spe' }
+const cache = new Map()
+/** Everything one Pokémon's page says. */
+async function pokemon(name) {
+  if (cache.has(name)) return cache.get(name)
+  const md = await page(`pokedex/${FORMAT}/${encodeURIComponent(name)}`)
+  // "**Top on ladder**: Adamant nature (71.6%), 2 HP / 32 Atk / 32 Spe SP spread (37.5%), from in-game ranked data"
+  const ladder = /\*\*Top on ladder\*\*: (\w+) nature \(([\d.]+)%\), (.+?) SP spread \(([\d.]+)%\)/.exec(md)
+  const spread = { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 }
+  for (const part of ladder?.[3].split('/') ?? []) {
+    const [value, label] = part.trim().split(' ')
+    if (STATS[label]) spread[STATS[label]] = Number(value)
   }
-  for (const side of [seen.p1, seen.p2]) {
-    if (!side.size) continue
-    teams++
-    for (const name of side) count(usage, name)
-  }
-  const players = Object.fromEntries([...log.matchAll(/^\|player\|(p[12])\|([^|]+)/gm)].map(m => [m[1], m[2]]))
-  const winner = /^\|win\|(.+)$/m.exec(log)?.[1]
-  for (const [, seat, packed] of log.matchAll(/^\|showteam\|(p[12])\|(.+)$/gm)) {
-    const members = []
-    for (const mon of packed.split(']')) {
-      const [nick, species, item, ability, moves, nature] = mon.split('|')
-      const name = named('species', species || nick)
-      if (!name) continue
-      if (!sets.has(name)) {
-        sets.set(name, { n: 0, items: new Map(), abilities: new Map(), natures: new Map(), moves: new Map() })
-      }
-      const s = sets.get(name)
-      s.n++
-      count(s.items, named('items', item))
-      count(s.abilities, named('abilities', ability))
-      count(s.natures, nature)
-      for (const move of moves.split(',')) count(s.moves, named('moves', move))
-      const known = moves.split(',').map(m => named('moves', m)).filter(Boolean)
-      members.push({
-        species: name, item: named('items', item) ?? '', ability: named('abilities', ability) ?? '',
-        nature: nature || 'Hardy', moves: known, sp: guessSp(nature, known),
-      })
+  const set = (block) => {
+    const field = label => new RegExp(`\\*\\*${label}\\*\\*: (.+)`).exec(block)?.[1].trim() ?? ''
+    return {
+      author: block.split('\n')[0].trim(),
+      record: /\*Record: (.+?)\*/.exec(block)?.[1] ?? '',
+      item: named('items', field('Item')) ?? '',
+      ability: named('abilities', field('Ability')) ?? '',
+      moves: field('Moves').split(',').map(m => named('moves', m)).filter(Boolean),
     }
-    if (members.length !== 6) continue
-    // One entry per set of six species; the sheet kept is the latest one seen.
-    const key = members.map(m => m.species).sort().join('|')
-    const entry = sheets.get(key) ?? { games: 0, wins: 0, members }
-    entry.games++
-    if (winner && players[seat] === winner) entry.wins++
-    sheets.set(key, { ...entry, members })
   }
+  // "### Team 3 by author" blocks hold this Pokémon's set on each featured tournament team.
+  const sets = md.split(/^### Team \d+ by /m).slice(1).map(set)
+  // "### Build 1: 21 of 203 teams" blocks are its most common tournament sets, most used first.
+  const builds = md.split(/^### Build \d+: /m).slice(1).map(set)
+  const data = {
+    moves: shares(md, 'Common Moves', 'moves', 8),
+    abilities: shares(md, 'Common Abilities', 'abilities', 2),
+    items: shares(md, 'Common Items', 'items', 3),
+    nature: ladder?.[1] ?? 'Hardy',
+    spread,
+    spreadShare: ladder ? Math.round(Number(ladder[4])) : 0,
+    natureShare: ladder ? Math.round(Number(ladder[2])) : 0,
+    sets,
+    builds,
+  }
+  cache.set(name, data)
+  return data
 }
 
-const ids = (await Promise.all(FORMATS.map(listReplays))).flat()
-console.log(`${ids.length} replays listed`)
-const queue = [...ids]
-await Promise.all(Array.from({ length: 6 }, async () => {
-  for (let id = queue.pop(); id; id = queue.pop()) {
-    const log = await get(`${API}/${id}.log`)
-    if (log) readLog(log)
-  }
-}))
+const index = await page(`pokedex/${FORMAT}`)
+const updated = /\*\*Data Updated\*\*: ([\d-]+)/.exec(index)?.[1] ?? ''
+const usage = table(index, '## Best 50 Pokemon by Usage')
+  .map(([, name, pct, winRate]) => ({ name: named('species', name.replaceAll('*', '')), usage: Math.round(parseFloat(pct)), winRate: Math.round(parseFloat(winRate) * 10) / 10 }))
+  .filter(p => p.name)
+  .slice(0, TOP)
 
-const pokemon = top(usage, teams, TOP).map(({ name, pct }) => {
-  const s = sets.get(name)
-  return {
-    name,
-    usage: pct,
-    sheets: s?.n ?? 0,
-    items: s ? top(s.items, s.n, 3) : [],
-    abilities: s ? top(s.abilities, s.n, 2) : [],
-    natures: s ? top(s.natures, s.n, 2) : [],
-    moves: s ? top(s.moves, s.n, 8) : [],
+const list = []
+for (const p of usage) {
+  const d = await pokemon(p.name)
+  list.push({ ...p, moves: d.moves, abilities: d.abilities, items: d.items, nature: d.nature, natureShare: d.natureShare, spread: d.spread, spreadShare: d.spreadShare })
+}
+
+const top = table(await page('topteams'), '## Top Teams Table').map(([rank, author, record, ...rest]) => ({
+  rank: Number(rank), author, record, archetypes: rest.at(-2), raw: rest.at(-1).split(',').map(s => s.trim()),
+}))
+const megas = top.map(t => t.raw.filter(n => /-Mega(-[XYZ])?$/.test(n)).length)
+
+const teams = []
+/** Members whose set is the common build, not the team's own sheet. */
+const guessed = []
+for (const t of top.slice(0, TOP_TEAMS)) {
+  const members = []
+  for (const raw of t.raw) {
+    const species = baseName(raw)
+    if (!species) continue
+    const data = await pokemon(species)
+    // A Mega has a page of its own with the team sheets ("Floette-Mega" for Floette-Eternal); spreads stay on the base page.
+    const mega = raw !== species && /-Mega/.test(raw)
+    const sheets = mega ? [...(await pokemon(raw)).sets, ...(await pokemon(raw.replace('-Eternal', ''))).sets] : data.sets
+    // The sheet gives item, ability and moves; nature and stat points are the ladder's most common.
+    // Less used Pokémon have no featured teams: they get their most common build, Mega when the team lists a Mega.
+    const set = sheets.find(s => s.author === t.author && s.record === t.record)
+      ?? data.builds.find(b => !!gen.items.get(calc.toID(b.item))?.megaStone === mega)
+    if (!set) throw new Error(`No set for ${species} on ${t.author}'s ${t.record} team`)
+    if (!set.author.startsWith(t.author)) guessed.push(`${t.author}: ${species}`)
+    members.push({ species, item: set.item, ability: set.ability, nature: data.nature, moves: set.moves, sp: data.spread })
   }
-})
+  teams.push({ rank: t.rank, author: t.author, record: t.record, archetypes: t.archetypes, members })
+}
 
 const meta = {
-  format: '[Gen 9 Champions] VGC 2026 Reg M-D',
-  source: 'replay.pokemonshowdown.com',
-  updated: new Date(newest * 1000).toISOString().slice(0, 10),
-  games,
-  teams,
-  pokemon,
+  format: 'Pokémon Champions VGC 2026 Reg M-D',
+  source: 'Pikalytics',
+  url: 'https://www.pikalytics.com/pokedex/gen9championsvgc2026regmd',
+  updated,
+  /** How many of the listed top tournament teams carry two or more Mega Stones. */
+  doubleMega: { teams: megas.filter(n => n >= 2).length, of: megas.length },
+  pokemon: list,
 }
 writeFileSync(new URL('../shared/meta.json', import.meta.url), JSON.stringify(meta, null, 1) + '\n')
-
-const topTeams = [...sheets.values()].sort((a, b) => b.games - a.games).slice(0, TOP_TEAMS)
-writeFileSync(new URL('../shared/teams.json', import.meta.url), JSON.stringify(topTeams) + '\n')
-console.log(`${sheets.size} distinct teams with sheets, kept ${topTeams.length}: ${topTeams.map(t => t.games).join(' ')}`)
-console.log(`${games} games, ${teams} teams, top: ${pokemon.slice(0, 8).map(p => `${p.name} ${p.usage}%`).join(', ')}`)
+writeFileSync(new URL('../shared/teams.json', import.meta.url), JSON.stringify(teams) + '\n')
+console.log(`${list.length} Pokémon, ${teams.length} teams, updated ${updated}, double Mega ${meta.doubleMega.teams}/${meta.doubleMega.of}`)
+console.log(`sets taken from common builds: ${guessed.join('; ') || 'none'}`)
+console.log(teams.map(t => `${t.rank} ${t.author} ${t.record}: ${t.members.map(m => m.species).join(', ')}`).join('\n'))

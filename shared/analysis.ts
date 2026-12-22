@@ -1,6 +1,6 @@
 import { Field, Move, Pokemon, calculate, toID } from '@smogon/calc'
 import type { StatsTable } from '@smogon/calc'
-import { SP_MAX, TYPES, battleForme, emptySp, gen, typesOf } from './dex'
+import { TYPES, battleForme, gen, typesOf } from './dex'
 import type { Member, Threat } from './dex'
 
 type Weather = 'Sun' | 'Rain' | 'Sand' | 'Snow'
@@ -25,9 +25,9 @@ function inBattle(m: Pick<Member, 'species' | 'item' | 'ability'>) {
   return { forme, ability }
 }
 
-function toCalc(m: Member, sp: StatsTable = m.sp) {
+function toCalc(m: Member) {
   const { forme, ability } = inBattle(m)
-  return new Pokemon(gen, forme, { item: m.item || undefined, ability: ability || undefined, nature: m.nature, evs: sp })
+  return new Pokemon(gen, forme, { item: m.item || undefined, ability: ability || undefined, nature: m.nature, evs: m.sp })
 }
 
 export function statsOf(m: Member): StatsTable {
@@ -84,30 +84,24 @@ export function roles(team: Member[]): Role[] {
 
 // --- Threats ---------------------------------------------------------------
 
-function maxed(...stats: (keyof StatsTable)[]): StatsTable {
-  const sp = emptySp()
-  for (const s of stats) sp[s] = SP_MAX
-  return sp
-}
-
-/** A meta Pokémon with its most used item, ability and nature. Spreads are never public, so the caller picks one. */
-function threatMember(t: Threat, sp: StatsTable): Member {
+/** A meta Pokémon as it is most often built: top item and ability, the ladder's top nature and stat points. */
+function threatMember(t: Threat): Member {
   return {
     species: t.name,
     item: t.items[0]?.name ?? '',
     ability: t.abilities[0]?.name ?? gen.species.get(toID(t.name))?.abilities?.[0] ?? '',
-    nature: t.natures[0]?.name ?? 'Hardy',
+    nature: t.nature,
     moves: t.moves.filter(m => m.pct >= 10).map(m => m.name),
-    sp,
+    sp: t.spread,
   }
 }
 
 export interface Hit { attacker: string, defender: string, move: string, min: number, max: number }
 
 /** Best damaging move of `a` into `d`, as % of the defender's HP. */
-function bestHit(a: Member, aSp: StatsTable, d: Member, dSp: StatsTable): Hit | null {
-  const attacker = toCalc(a, aSp)
-  const defender = toCalc(d, dSp)
+function bestHit(a: Member, d: Member): Hit | null {
+  const attacker = toCalc(a)
+  const defender = toCalc(d)
   const field = new Field({ gameType: 'Doubles', weather: WEATHER[inBattle(a).ability], terrain: TERRAIN[inBattle(a).ability] })
   let best: Hit | null = null
   for (const name of a.moves) {
@@ -123,9 +117,9 @@ function bestHit(a: Member, aSp: StatsTable, d: Member, dSp: StatsTable): Hit | 
 
 export interface Matchup {
   threat: Threat
-  /** Our strongest hit into the threat at full bulk: the least we can count on. */
+  /** Our strongest hit into the threat's most common build. */
   answer: Hit | null
-  /** The threat's strongest hit into us at full offence: the most we must survive. */
+  /** The strongest hit that build has into us. */
   danger: Hit | null
   /** Members the threat knocks out in one blow even on its lowest damage roll. */
   kos: string[]
@@ -134,12 +128,11 @@ export interface Matchup {
 export function matchups(team: Member[], threats: Threat[]): Matchup[] {
   const pick = (hits: (Hit | null)[]) => hits.reduce<Hit | null>((a, b) => (b && (!a || b.max > a.max) ? b : a), null)
   return threats.map((threat) => {
-    const bulky = threatMember(threat, maxed('hp', 'def', 'spd'))
-    const strong = threatMember(threat, maxed('atk', 'spa'))
-    const incoming = team.map(m => bestHit(strong, strong.sp, m, m.sp))
+    const foe = threatMember(threat)
+    const incoming = team.map(m => bestHit(foe, m))
     return {
       threat,
-      answer: pick(team.map(m => bestHit(m, m.sp, bulky, bulky.sp))),
+      answer: pick(team.map(m => bestHit(m, foe))),
       danger: pick(incoming),
       kos: incoming.filter(h => h && h.min >= 100).map(h => h!.defender),
     }
@@ -148,17 +141,12 @@ export function matchups(team: Member[], threats: Threat[]): Matchup[] {
 
 // --- Speed -----------------------------------------------------------------
 
-export interface SpeedRow { name: string, mine: boolean, speed: number, min?: number }
+export interface SpeedRow { name: string, mine: boolean, speed: number }
 
-/** Team speeds next to each threat's range, from no speed points to 32. */
+/** Team speeds next to each threat's speed with its most common build. */
 export function speeds(team: Member[], threats: Threat[]): SpeedRow[] {
   return [
     ...team.map(m => ({ name: m.species, mine: true, speed: statsOf(m).spe })),
-    ...threats.map(t => ({
-      name: t.name,
-      mine: false,
-      speed: statsOf(threatMember(t, maxed('spe'))).spe,
-      min: statsOf(threatMember(t, emptySp())).spe,
-    })),
+    ...threats.map(t => ({ name: t.name, mine: false, speed: statsOf(threatMember(t)).spe })),
   ].sort((a, b) => b.speed - a.speed)
 }

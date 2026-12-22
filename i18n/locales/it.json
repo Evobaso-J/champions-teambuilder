@@ -1,7 +1,7 @@
 {
   "title": "Champions Team Builder",
   "subtitle": "Controlla il tuo team contro il meta attuale delle Doubles.",
-  "meta": "{games} partite pubbliche di Pokémon Showdown, fino al {updated}",
+  "meta": "dati aggiornati al {updated}, fonte",
   "team": {
     "heading": "Il tuo team",
     "empty": "Nessun Pokémon. Aggiungine uno, importa un team o carica l'esempio.",
@@ -53,17 +53,18 @@
     "speed": "Velocità"
   },
   "threats": {
-    "intro": "I {n} Pokémon più usati. Ogni minaccia usa strumento, abilità e natura più comuni. I punti statistica degli avversari non sono pubblici, quindi vale il caso peggiore per te.",
-    "usage": "nel {pct}% dei team",
+    "intro": "I {n} Pokémon più usati. Ogni minaccia ha strumento, abilità, natura e punti statistica più comuni, secondo Pikalytics.",
+    "usage": "nel {pct}% dei team · vince il {win}%",
     "answer": "Il tuo colpo migliore",
-    "answerHint": "contro la sua versione più resistente",
+    "answerHint": "sul suo set più comune",
     "danger": "Il suo colpo migliore",
-    "dangerHint": "alla massima potenza",
+    "dangerHint": "con il suo set più comune",
     "hit": "{attacker}: {move} su {defender}",
     "none": "Nessuna mossa d'attacco",
     "noAnswer": "Nessuna risposta solida",
     "kos": "KO sicuro in un colpo: {names}",
-    "summary": "{weak} minacce senza una risposta solida, {ko} con un KO sicuro in un colpo."
+    "summary": "{weak} minacce senza una risposta solida, {ko} con un KO sicuro in un colpo.",
+    "build": "{nature}, {spread}: la distribuzione più comune, usata nel {share}% dei casi"
   },
   "types": {
     "intro": "Quanto danno subisce ogni Pokémon da ciascun tipo. Le immunità date dalle abilità sono incluse.",
@@ -85,7 +86,7 @@
     "field": "Meteo o terreno"
   },
   "speed": {
-    "intro": "Chi attacca prima. Per le minacce è indicato l'intervallo, da zero punti in velocità al massimo.",
+    "intro": "Chi attacca prima. Le minacce hanno natura e punti statistica più comuni.",
     "trickRoom": "Trick Room",
     "yours": "tuo"
   },
@@ -101,18 +102,18 @@
     "disclaimer": "I consigli possono contenere errori: verificali nel gioco."
   },
   "winrate": {
-    "intro": "Il tuo team gioca partite simulate contro i {teams} team più comuni del formato. Gli avversari più usati capitano più spesso. Si gioca in questo browser.",
+    "intro": "Il tuo team gioca partite simulate contro i {teams} migliori team dei tornei recenti, secondo Pikalytics. Si gioca in questo browser.",
     "needMoves": "Dai almeno una mossa a ogni Pokémon per simulare.",
     "quick": "200 partite",
     "precise": "1000 partite",
     "stop": "Ferma",
     "progress": "{games} partite su {total}",
-    "average": "Media dei team comuni",
+    "average": "Media dei top 10",
     "target": "Media meno 3 punti",
-    "top": "Migliore dei comuni",
+    "top": "Migliore dei top 10",
     "matchups": "Contro ogni team, dal peggiore",
     "of": "su {games}",
-    "caveat": "Le simulazioni non concordano con i risultati reali dei team comuni: accordo {agreement} (1 = stesso ordine, 0 = nessun legame). Il bot che gioca entrambi i team è semplice: attacca dove fa più danno, usa Fake Out, Protect, Trick Room e Tailwind, non cambia mai Pokémon di sua scelta. I punti statistica degli avversari sono stimati.",
+    "caveat": "Il bot che gioca entrambi i team è semplice: attacca dove fa più danno, usa Fake Out, Protect, Trick Room e Tailwind, non cambia mai Pokémon di sua scelta. Non è ancora dimostrato che i suoi risultati rispecchino le partite reali.",
     "experimental": "Sperimentale: non usarlo ancora per decidere"
   }
 }

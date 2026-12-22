@@ -1,0 +1,89 @@
+{
+  "title": "Champions Team Builder",
+  "subtitle": "Controlla il tuo team contro il meta attuale delle Doubles.",
+  "meta": "{games} partite pubbliche di Pokémon Showdown, fino al {updated}",
+  "team": {
+    "heading": "Il tuo team",
+    "empty": "Nessun Pokémon. Aggiungine uno, importa un team o carica l'esempio.",
+    "add": "Aggiungi",
+    "import": "Importa",
+    "example": "Esempio",
+    "clear": "Svuota",
+    "remove": "Rimuovi {name}",
+    "edit": "Modifica {name}",
+    "noItem": "Nessuno strumento",
+    "noMoves": "Nessuna mossa"
+  },
+  "import": {
+    "title": "Importa un team",
+    "hint": "Incolla il team nel formato testo di Pokémon Showdown.",
+    "label": "Team",
+    "confirm": "Importa",
+    "unknown": "Non presenti in Champions, ignorati: {names}",
+    "none": "Nessun Pokémon riconosciuto."
+  },
+  "form": {
+    "species": "Pokémon",
+    "item": "Strumento",
+    "ability": "Abilità",
+    "nature": "Natura",
+    "moves": "Mosse",
+    "move": "Mossa {n}",
+    "points": "Punti statistica",
+    "used": "{used} / {total} usati",
+    "stats": "Statistiche finali",
+    "search": "Cerca…",
+    "done": "Fatto",
+    "legality": "L'app non controlla se il Pokémon può imparare le mosse scelte."
+  },
+  "stat": { "hp": "PS", "atk": "Att", "def": "Dif", "spa": "AttSp", "spd": "DifSp", "spe": "Vel" },
+  "tabs": { "threats": "Minacce", "types": "Tipi", "roles": "Ruoli", "speed": "Velocità" },
+  "threats": {
+    "intro": "I {n} Pokémon più usati. Ogni minaccia usa strumento, abilità e natura più comuni. I punti statistica degli avversari non sono pubblici, quindi vale il caso peggiore per te.",
+    "usage": "nel {pct}% dei team",
+    "answer": "Il tuo colpo migliore",
+    "answerHint": "contro la sua versione più resistente",
+    "danger": "Il suo colpo migliore",
+    "dangerHint": "alla massima potenza",
+    "hit": "{attacker}: {move} su {defender}",
+    "none": "Nessuna mossa d'attacco",
+    "noAnswer": "Nessuna risposta solida",
+    "kos": "KO sicuro in un colpo: {names}",
+    "summary": "{weak} minacce senza una risposta solida, {ko} con un KO sicuro in un colpo."
+  },
+  "types": {
+    "intro": "Quanto danno subisce ogni Pokémon da ciascun tipo. Le immunità date dalle abilità sono incluse.",
+    "type": "Tipo",
+    "weak": "Deboli",
+    "resist": "Resist."
+  },
+  "roles": {
+    "intro": "Gli strumenti tattici più comuni nelle Doubles e chi li porta nel tuo team.",
+    "missing": "Manca",
+    "fakeOut": "Fake Out",
+    "speedControl": "Controllo della velocità",
+    "redirection": "Redirect (Follow Me, Rage Powder)",
+    "protect": "Protect",
+    "support": "Mosse di supporto",
+    "priority": "Attacchi con priorità",
+    "spread": "Attacchi ad area",
+    "intimidate": "Intimidate",
+    "field": "Meteo o terreno"
+  },
+  "speed": {
+    "intro": "Chi attacca prima. Per le minacce è indicato l'intervallo, da zero punti in velocità al massimo.",
+    "trickRoom": "Trick Room",
+    "yours": "tuo"
+  },
+  "advice": {
+    "heading": "Consigli dell'AI",
+    "intro": "Claude legge il team e l'analisi qui sopra e propone fino a 5 modifiche.",
+    "ask": "Chiedi consigli",
+    "again": "Chiedi di nuovo",
+    "key": "Chiave dell'app",
+    "keyHint": "Serve la chiave dell'app per usare i consigli.",
+    "unavailable": "I consigli non sono ancora configurati su questo sito.",
+    "failed": "Richiesta non riuscita. Riprova tra poco.",
+    "disclaimer": "I consigli possono contenere errori: verifica mosse e strumenti nel gioco."
+  }
+}

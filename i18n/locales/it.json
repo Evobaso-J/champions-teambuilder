@@ -113,7 +113,27 @@
     "top": "Migliore dei top 10",
     "matchups": "Contro ogni team, dal peggiore",
     "of": "su {games}",
-    "caveat": "Il bot che gioca entrambi i team è semplice: attacca dove fa più danno, usa Fake Out, Protect, Trick Room e Tailwind, non cambia mai Pokémon di sua scelta. Non è ancora dimostrato che i suoi risultati rispecchino le partite reali.",
-    "experimental": "Sperimentale: non usarlo ancora per decidere"
+    "caveat": "Entrambi i team sono guidati dallo stesso bot. Sceglie lead, mosse di supporto e cambi con la frequenza misurata su {games} replay reali di Showdown, e per gli attacchi guarda il danno. Segue le abitudini dei giocatori, non un piano di gioco: non è ancora dimostrato che i suoi risultati rispecchino le partite reali.",
+    "experimental": "Sperimentale: non usarlo ancora per decidere",
+    "watch": "Partite",
+    "watchHint": "Le prime 10 partite simulate contro questo team. In rosso le azioni dei tuoi Pokémon.",
+    "games": "Partite",
+    "won": "vinta",
+    "lost": "persa"
+  },
+  "replay": {
+    "turn": "Turno {what}",
+    "switch": "{side}: entra {who}",
+    "move": "{who} usa {what} su {target}",
+    "moveAlone": "{who} usa {what}",
+    "damage": "{who} scende al {hp}%",
+    "faint": "{who} va KO",
+    "mega": "{who} megaevolve",
+    "cant": "{who} non può agire ({what})",
+    "field": "Si attiva {what}",
+    "winMine": "Hai vinto",
+    "winTheirs": "Hai perso",
+    "you": "Tu",
+    "foe": "Avversario"
   }
 }

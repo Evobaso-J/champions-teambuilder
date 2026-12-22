@@ -11,13 +11,16 @@ Built on Nuxt 4, Nuxt UI 4 and Tailwind 4. Analysis runs in the browser with `@s
 pnpm dev        # dev server
 pnpm test run   # tests
 pnpm meta       # refresh shared/meta.json and shared/teams.json from Pikalytics
-pnpm baseline   # replay the common teams against each other, into shared/baseline.json (minutes)
+pnpm playbook   # refresh shared/playbook.json: players' habits from public Showdown replays
+pnpm fidelity   # compare the bot's play with the playbook
+pnpm baseline   # replay the top teams against each other, into shared/baseline.json (a minute)
 pnpm learnsets  # refresh shared/learnsets.json: legal moves and abilities per Pokémon
 pnpm sprites    # refresh public/sprites.webp from Pokémon Showdown (needs Python with Pillow)
 pnpm demo       # static build that runs from any folder, in .output/public
 ```
 
-`pnpm meta` needs network access to `www.pikalytics.com`, `pnpm sprites` to
+`pnpm meta` needs network access to `www.pikalytics.com`, `pnpm playbook` to
+`replay.pokemonshowdown.com`, `pnpm sprites` to
 `play.pokemonshowdown.com`. Behind an HTTPS proxy, run it
 with `NODE_USE_ENV_PROXY=1`.
 
@@ -42,9 +45,15 @@ with `NODE_USE_ENV_PROXY=1`.
 Champions mod) between the user's team and the ten teams in `shared/teams.json`.
 Games run in the browser; the simulator is a separate chunk loaded on first use.
 
-- Both sides use the same bot: it attacks where it deals the most damage and knows Fake Out,
-  Protect, Trick Room and Tailwind. It never switches by choice and ignores other status moves,
-  so teams built on support moves or pivoting score lower than they should.
+- Both sides use the same bot. `shared/playbook.json` holds how real players use each Pokémon,
+  measured on public Showdown replays (`pnpm playbook`): how often it is brought and led, how
+  often each move is picked on its first turn out and later, how often it is switched out. The
+  bot draws leads, status moves and switches at those rates and picks attacks by damage,
+  weighted by how much players favour each one. A Pokémon with too few replays falls back to
+  each move's average rate, then to fixed rules.
+- `pnpm fidelity` plays the field against itself and compares the bot's rates with the
+  playbook's. With the playbook the mean gap is 8.9 points on move choice (13.9 without), 7.1 on
+  leads (12.5) and 1.7 on switch rate (9.5). It measures resemblance, not playing strength.
 - `shared/baseline.json` holds each top team's win rate against the others with this bot.
 - The bot is not validated: on an earlier field of 20 ladder teams its win rates did not follow
   the teams' real results (rank correlation -0.16). The tab is marked experimental for that reason.

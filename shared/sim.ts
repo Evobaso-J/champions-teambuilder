@@ -1,5 +1,6 @@
 // Plays Champions doubles games between two teams with the Pokémon Showdown simulator.
-// Both sides are driven by the same simple bot, so a win rate compares teams, not players.
+// Both sides are driven by the same bot, so a win rate compares teams, not players. The bot
+// weighs damage against what real players do with each Pokémon (shared/playbook.json).
 // This file pulls in the whole simulator: load it with a dynamic import.
 import { Battle, Dex } from '@pkmn/sim'
 import type { ID, ModData, PRNGSeed } from '@pkmn/sim'
@@ -8,6 +9,7 @@ import * as champions from '@pkmn/mods/champions'
 import { Field, Move, Pokemon, calculate } from '@smogon/calc'
 import { gen } from './dex'
 import type { Member } from './dex'
+import playbookJson from './playbook.json'
 
 Dex.mod('champions' as ID, champions as unknown as ModData)
 
@@ -67,30 +69,63 @@ const bestDamage = (battle: Battle, attacker: Sim, defender: Sim) =>
 
 const alive = (list: Sim[]) => list.filter(p => p && !p.fainted)
 
-function pickTeam(battle: Battle, side: Side): string {
-  const foes = side.foe.pokemon
-  const score = (p: Sim) => foes.reduce((sum, f) => sum + bestDamage(battle, p, f) - bestDamage(battle, f, p) / 2, 0)
-  const scores = side.pokemon.map(score)
-  // Players do not bring the same four every game: noise worth half the spread of the scores varies the pick.
-  const noise = (Math.max(...scores) - Math.min(...scores)) / 2
-  const order = scores
-    .map((s, i) => ({ i, score: s + battle.prng.random() * noise }))
-    .sort((a, b) => b.score - a.score)
-  return `team ${order.slice(0, 4).map(o => o.i + 1).join('')}`
+interface Habits { bring: number, lead: number, switch: number, first: Record<string, number>, later: Record<string, number> }
+/** How real players use each Pokémon, measured on replays by scripts/playbook.mjs. */
+const playbook: { switch: number, species: Record<string, Habits>, moves: Record<string, number[]> } = playbookJson
+/** Turn the playbook off to measure what it changes: the bot then plays on damage alone. */
+export const settings = { playbook: true }
+
+const habits = (p: Sim) => (settings.playbook ? playbook.species[p.set.species] : undefined)
+/**
+ * How often players pick this move when the Pokémon has it, on its first turn out or later.
+ * Falls back to the move's rate across all Pokémon; undefined when replays say too little.
+ */
+function habit(p: Sim, move: string): number | undefined {
+  if (!settings.playbook) return undefined
+  const first = p.activeMoveActions === 0
+  return habits(p)?.[first ? 'first' : 'later'][move] ?? playbook.moves[move]?.[first ? 0 : 1]
 }
 
-function pickSwitches(battle: Battle, side: Side, slots: boolean[]): string {
-  const foes = alive(side.foe.active)
-  const bench = alive(side.pokemon).filter(p => !p.isActive)
-    .map(p => ({ p, score: foes.reduce((sum, f) => sum + bestDamage(battle, p, f) - bestDamage(battle, f, p) / 2, 0) }))
+/** How well `p` trades with these foes: what it deals minus half of what it takes. */
+const matchup = (battle: Battle, p: Sim, foes: Sim[]) =>
+  foes.reduce((sum, f) => sum + bestDamage(battle, p, f) - bestDamage(battle, f, p) / 2, 0)
+
+function pickTeam(battle: Battle, side: Side): string {
+  const scores = side.pokemon.map(p => matchup(battle, p, side.foe.pokemon))
+  const low = Math.min(...scores)
+  const range = Math.max(...scores) - low || 1
+  // A weighted draw without replacement: the higher the weight, the more often a Pokémon comes first.
+  const draw = (weight: number) => battle.prng.random() ** (1 / Math.max(weight, 0.01))
+  // Who comes: as often as players bring that Pokémon, more so in a good matchup.
+  const four = side.pokemon
+    .map((p, i) => ({ p, i, score: draw((habits(p)?.bring ?? 0.66) * (0.5 + (scores[i]! - low) / range)) }))
     .sort((a, b) => b.score - a.score)
+    .slice(0, 4)
+  // Who leads: as often as players lead with it.
+  const order = four.map(o => ({ ...o, lead: draw(habits(o.p)?.lead ?? 0.5) })).sort((a, b) => b.lead - a.lead)
+  return `team ${order.map(o => o.i + 1).join('')}`
+}
+
+/** Bench Pokémon ranked by how well they trade with the foes on the field. */
+const bench = (battle: Battle, side: Side, taken: Set<Sim>) =>
+  alive(side.pokemon).filter(p => !p.isActive && !taken.has(p))
+    .map(p => ({ p, score: matchup(battle, p, alive(side.foe.active)) }))
+    .sort((a, b) => b.score - a.score)
+
+function pickSwitches(battle: Battle, side: Side, slots: boolean[]): string {
+  const options = bench(battle, side, new Set())
   return slots.map((needed) => {
-    const next = needed && bench.shift()
+    const next = needed && options.shift()
     return next ? `switch ${side.pokemon.indexOf(next.p) + 1}` : 'pass'
   }).join(', ')
 }
 
-interface ActiveRequest { moves: { id: string, target: string, disabled?: boolean, pp?: number }[], canMegaEvo?: boolean }
+interface ActiveRequest {
+  moves: { id: string, target: string, disabled?: boolean, pp?: number }[]
+  canMegaEvo?: boolean
+  trapped?: boolean
+  maybeTrapped?: boolean
+}
 
 /** Picks one move for an active Pokémon. `planned` holds the damage its partner already aimed at each foe. */
 function pickMove(battle: Battle, side: Side, me: Sim, req: ActiveRequest, planned: Map<Sim, number>): string {
@@ -103,6 +138,9 @@ function pickMove(battle: Battle, side: Side, me: Sim, req: ActiveRequest, plann
   const mySpeed = alive(side.pokemon).reduce((s, p) => s + p.storedStats.spe, 0) / alive(side.pokemon).length
   const foeSpeed = alive(side.foe.pokemon).reduce((s, p) => s + p.storedStats.spe, 0) / alive(side.foe.pokemon).length
 
+  // Status moves are not scored against attacks: each one is played as often as players play it.
+  const played = (rate: number) => battle.prng.random() < rate
+  let status = ''
   let best = { choice: '', score: -Infinity, target: undefined as Sim | undefined, dmg: 0 }
   const offer = (choice: string, score: number, target?: Sim, dmg = 0) => {
     score += battle.prng.random() * 0.05
@@ -113,36 +151,63 @@ function pickMove(battle: Battle, side: Side, me: Sim, req: ActiveRequest, plann
     if (m.disabled || m.pp === 0) return
     const move = battle.dex.moves.get(m.id)
     const n = i + 1
-    const accuracy = move.accuracy === true ? 1 : move.accuracy / 100
+    const usual = habit(me, move.name)
     if (move.category === 'Status') {
+      if (status) return
       if (move.stallingMove) {
+        // Protect: twice as often as usual when a foe can knock this Pokémon out, half as often otherwise.
         const inDanger = foes.some(f => bestDamage(battle, f, me) >= me.hp / me.maxhp)
-        if (inDanger && !me.volatiles.stall) offer(`move ${n}`, 0.45)
+        if (!me.volatiles.stall && played((usual ?? 0.2) * (inDanger ? 2 : 0.5))) status = `move ${n}`
       }
+      // Players' rates for speed control include the turns it was already up, so the bot's are raised when it is not.
       else if (m.id === 'trickroom') {
-        if (!battle.field.pseudoWeather.trickroom && mySpeed < foeSpeed) offer(`move ${n}`, 0.9)
+        if (!battle.field.pseudoWeather.trickroom && mySpeed < foeSpeed && played((usual ?? 0.4) * 1.6)) status = `move ${n}`
       }
       else if (m.id === 'tailwind') {
-        if (!side.sideConditions.tailwind && !battle.field.pseudoWeather.trickroom) offer(`move ${n}`, 0.6)
+        if (!side.sideConditions.tailwind && !battle.field.pseudoWeather.trickroom && played((usual ?? 0.3) * 1.6)) status = `move ${n}`
+      }
+      // Other status moves: unless what they set up is already there.
+      else if (usual !== undefined && played(usual) && !(
+        (move.sideCondition && side.sideConditions[move.sideCondition])
+        || (move.pseudoWeather && battle.field.pseudoWeather[move.pseudoWeather])
+        || (move.weather && battle.field.weather === move.weather)
+        || (move.terrain && battle.field.terrain === move.terrain)
+        || (move.target === 'self' && move.boosts && Object.keys(move.boosts).some(stat => me.boosts[stat as 'atk'] >= 2))
+      )) {
+        if (SINGLE_TARGET.includes(m.target)) {
+          // Aimed at the foe that hurts most; a status condition goes to one that has none yet.
+          const target = foes.filter(f => !move.status || !f.status)
+            .sort((x, y) => bestDamage(battle, y, me) - bestDamage(battle, x, me))[0]
+          if (target && !move.heal) status = `move ${n} ${loc(target)}`
+        }
+        else if (m.target === 'adjacentAlly') {
+          if (ally) status = `move ${n} -${side.active.indexOf(ally) + 1}`
+        }
+        else if (m.target !== 'adjacentAllyOrSelf') {
+          status = `move ${n}`
+        }
       }
       return
     }
     // Fake Out only works on the first turn out, where the flinch is worth more than its damage.
     if (m.id === 'fakeout' && me.activeMoveActions > 0) return
     const bonus = m.id === 'fakeout' ? 0.4 : 0
+    // Damage decides between attacks; the move players favour gets up to twice the weight of one they avoid.
+    const weight = (move.accuracy === true ? 1 : move.accuracy / 100) * (usual === undefined ? 0.75 : 0.5 + usual)
     if (SINGLE_TARGET.includes(m.target)) {
       for (const f of foes) {
         const dmg = damage(battle, me, f, m.id)
-        offer(`move ${n} ${loc(f)}`, worth(f, dmg) * accuracy + bonus, f, dmg)
+        offer(`move ${n} ${loc(f)}`, worth(f, dmg) * weight + bonus, f, dmg)
       }
     }
     else {
       let score = foes.reduce((sum, f) => sum + worth(f, damage(battle, me, f, m.id)), 0)
       if (m.target === 'allAdjacent' && ally) score -= 1.5 * Math.min(damage(battle, me, ally, m.id), ally.hp / ally.maxhp)
-      offer(`move ${n}`, score * accuracy)
+      offer(`move ${n}`, score * weight)
     }
   })
 
+  if (status) return status
   if (!best.choice) {
     // Nothing scored (only unused status moves, or a forced move): take the first move the simulator allows.
     const i = Math.max(0, req.moves.findIndex(m => !m.disabled))
@@ -153,16 +218,35 @@ function pickMove(battle: Battle, side: Side, me: Sim, req: ActiveRequest, plann
   return best.choice
 }
 
+/**
+ * The bench Pokémon to bring in for `me`, or undefined to stay.
+ * A Pokémon is switched out as often as players do it, mostly when a teammate trades better.
+ */
+function pickRetreat(battle: Battle, side: Side, me: Sim, req: ActiveRequest, taken: Set<Sim>): Sim | undefined {
+  if (!settings.playbook || req.trapped || req.maybeTrapped) return
+  const next = bench(battle, side, taken)[0]
+  if (!next) return
+  const rate = habits(me)?.switch ?? playbook.switch
+  const better = next.score > matchup(battle, me, alive(side.foe.active))
+  if (battle.prng.random() < rate * (better ? 2.5 : 0.3)) return next.p
+}
+
 function choose(battle: Battle, side: Side): string {
   const req = side.activeRequest as { teamPreview?: boolean, forceSwitch?: boolean[], active?: ActiveRequest[] }
   if (req.teamPreview) return pickTeam(battle, side)
   if (req.forceSwitch) return pickSwitches(battle, side, req.forceSwitch)
   const planned = new Map<Sim, number>()
+  const incoming = new Set<Sim>()
   // One Mega Evolution per game: the first Pokémon that can takes it.
   let mega = true
   return (req.active ?? []).map((active, i) => {
     const me = side.active[i]
     if (!me || me.fainted || me.volatiles.commanding) return 'pass'
+    const retreat = pickRetreat(battle, side, me, active, incoming)
+    if (retreat) {
+      incoming.add(retreat)
+      return `switch ${side.pokemon.indexOf(retreat) + 1}`
+    }
     const evolve = mega && active.canMegaEvo
     if (evolve) mega = false
     return pickMove(battle, side, me, active, planned) + (evolve ? ' mega' : '')

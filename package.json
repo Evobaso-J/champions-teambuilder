@@ -20,7 +20,9 @@
     "meta": "node scripts/meta.mjs",
     "baseline": "jiti scripts/baseline.ts",
     "learnsets": "node scripts/learnsets.mjs",
-    "sprites": "node scripts/sprites.mjs && python3 scripts/sprite-sheet.py"
+    "sprites": "node scripts/sprites.mjs && python3 scripts/sprite-sheet.py",
+    "playbook": "node scripts/playbook.mjs",
+    "fidelity": "jiti scripts/fidelity.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.23.0",

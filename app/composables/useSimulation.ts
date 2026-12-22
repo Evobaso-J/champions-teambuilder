@@ -6,11 +6,15 @@ interface Simulation {
   total: number
   games: number
   wins: number
-  /** Games and wins against each team of the field, in the field's order. */
-  opponents: { games: number, wins: number }[]
+  /** Games and wins against each team of the field, in the field's order, with the first games kept to watch. */
+  opponents: { games: number, wins: number, replays: Replay[] }[]
 }
 
-const empty = (): Simulation => ({ running: false, total: 0, games: 0, wins: 0, opponents: field.map(() => ({ games: 0, wins: 0 })) })
+export interface Replay { won: boolean, seat: 'p1' | 'p2', log: string[] }
+/** How many games per opponent are kept to watch. */
+const KEPT = 10
+
+const empty = (): Simulation => ({ running: false, total: 0, games: 0, wins: 0, opponents: field.map(() => ({ games: 0, wins: 0, replays: [] })) })
 let run = 0
 
 /** Simulated games of the current team against the field, played in this browser. */
@@ -34,7 +38,9 @@ export function useSimulation() {
       const i = pickOpponent(random)
       const seed = Math.floor(random() * 2 ** 31)
       // Seats alternate so the team does not always play from the same side.
-      const result = g % 2 ? 1 - playGame(field[i]!.members, members, seed) : playGame(members, field[i]!.members, seed)
+      let log: string[] = []
+      const keep = (lines: string[]) => (log = lines)
+      const result = g % 2 ? 1 - playGame(field[i]!.members, members, seed, keep) : playGame(members, field[i]!.members, seed, keep)
       // shortcut: games run on the main thread, one per tick; move them to a Web Worker if the page feels stuck.
       await new Promise(resolve => setTimeout(resolve))
       if (mine !== run) return
@@ -43,6 +49,8 @@ export function useSimulation() {
       s.wins += result
       s.opponents[i]!.games++
       s.opponents[i]!.wins += result
+      // markRaw: a log is hundreds of lines nobody edits, so it stays out of Vue's change tracking.
+      if (s.opponents[i]!.replays.length < KEPT) s.opponents[i]!.replays.push(markRaw({ won: result === 1, seat: g % 2 ? 'p2' : 'p1', log }))
     }
     if (mine === run) state.value.running = false
   }

@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import baseline from '~~/shared/baseline.json'
+import playbook from '~~/shared/playbook.json'
 import { field, margin } from '~~/shared/field'
+import { readReplay } from '~~/shared/replay'
+import type { Replay } from '~~/app/composables/useSimulation'
 
 const { t } = useI18n()
 const team = useTeam()
@@ -20,6 +23,19 @@ const target = average - TOLERANCE
 const rate = computed(() => (state.value.games ? state.value.wins / state.value.games : 0))
 const percent = computed(() => Math.round(100 * rate.value))
 const error = computed(() => Math.round(margin(rate.value, state.value.games)))
+/** The opponent whose kept games are open, and which of them is shown. */
+const watching = ref<{ title: string, replays: Replay[] } | null>(null)
+const game = ref(0)
+const open = computed({ get: () => !!watching.value, set: (v) => { if (!v) watching.value = null } })
+const events = computed(() => {
+  const replay = watching.value?.replays[game.value]
+  return replay ? readReplay(replay.log, replay.seat) : []
+})
+function watch10(row: { title: string, replays: Replay[] }) {
+  game.value = 0
+  watching.value = row
+}
+
 const rows = computed(() => field
   .map((o, i) => ({ names: o.members.map(m => m.species).join(', '), title: `${o.rank}. ${o.author} (${o.record})`, ...state.value.opponents[i]! }))
   .filter(r => r.games >= 5)
@@ -33,7 +49,7 @@ const rows = computed(() => field
       variant="subtle"
       icon="i-lucide-flask-conical"
       :title="t('winrate.experimental')"
-      :description="t('winrate.caveat')"
+      :description="t('winrate.caveat', { games: playbook.games })"
     />
     <p class="text-sm text-muted">
       {{ t('winrate.intro', { teams: field.length }) }}
@@ -140,10 +156,55 @@ const rows = computed(() => field
             <span class="shrink-0 text-right tabular-nums">
               <strong :class="row.wins / row.games < 0.4 ? 'text-error' : ''">{{ Math.round(100 * row.wins / row.games) }}%</strong>
               <span class="block text-xs text-dimmed">{{ t('winrate.of', { games: row.games }) }}</span>
+              <UButton
+                size="xs"
+                color="neutral"
+                variant="subtle"
+                icon="i-lucide-eye"
+                class="mt-1"
+                @click="watch10(row)"
+              >
+                {{ t('winrate.watch') }}
+              </UButton>
             </span>
           </li>
         </ul>
       </div>
     </div>
+
+    <UModal
+      v-model:open="open"
+      :title="watching?.title"
+      :description="t('winrate.watchHint')"
+    >
+      <template #body>
+        <div
+          class="mb-3 flex flex-wrap gap-1"
+          role="group"
+          :aria-label="t('winrate.games')"
+        >
+          <UButton
+            v-for="(replay, i) in watching?.replays"
+            :key="i"
+            size="sm"
+            :color="replay.won ? 'success' : 'error'"
+            :variant="i === game ? 'solid' : 'subtle'"
+            :aria-pressed="i === game"
+            @click="game = i"
+          >
+            {{ i + 1 }} {{ t(replay.won ? 'winrate.won' : 'winrate.lost') }}
+          </UButton>
+        </div>
+        <ol class="space-y-1 text-sm">
+          <li
+            v-for="(e, i) in events"
+            :key="i"
+            :class="e.kind === 'turn' ? 'pt-2 font-semibold' : e.kind === 'win' ? 'pt-2 font-semibold' : e.kind === 'damage' ? 'pl-4 text-xs text-muted' : e.mine ? 'text-primary' : ''"
+          >
+            {{ t(`replay.${e.kind}${e.kind === 'move' && !e.target ? 'Alone' : e.kind === 'win' ? (e.mine ? 'Mine' : 'Theirs') : ''}`, { who: e.who, target: e.target, what: e.what, hp: e.hp, side: t(e.mine ? 'replay.you' : 'replay.foe') }) }}
+          </li>
+        </ol>
+      </template>
+    </UModal>
   </div>
 </template>

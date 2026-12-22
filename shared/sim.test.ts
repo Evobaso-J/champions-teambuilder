@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { field } from './field'
+import { readReplay } from './replay'
 import * as sim from './sim'
 import { parseTeam } from './team'
 
@@ -66,6 +67,18 @@ describe('playGame', () => {
     for (let i = 0; i < field.length; i++) playGame(field[i]!.members, field[(i + 7) % field.length]!.members, i)
     expect(sim.refused).toEqual([])
   }, 60_000)
+
+  it('can be read back as a replay from either seat', () => {
+    let log: string[] = []
+    const result = playGame(STRONG, WEAK, 3, lines => (log = lines))
+    const events = readReplay(log, 'p1')
+    expect(events.find(e => e.kind === 'turn')).toMatchObject({ what: '1' })
+    // Four Pokémon lead between the two sides, each logged once although the simulator writes the line twice.
+    expect(events.slice(0, events.findIndex(e => e.kind === 'turn')).filter(e => e.kind === 'switch')).toHaveLength(4)
+    expect(events.some(e => e.kind === 'move' && e.mine && e.target)).toBe(true)
+    expect(events.at(-1)).toEqual({ kind: 'win', mine: result === 1 })
+    expect(readReplay(log, 'p2').at(-1)).toEqual({ kind: 'win', mine: result !== 1 })
+  })
 
   it('needs a move on every member', () => {
     expect(playable(STRONG)).toBe(true)

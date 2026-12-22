@@ -1,0 +1,197 @@
+// Plays Champions doubles games between two teams with the Pokémon Showdown simulator.
+// Both sides are driven by the same simple bot, so a win rate compares teams, not players.
+// This file pulls in the whole simulator: load it with a dynamic import.
+import { Battle, Dex } from '@pkmn/sim'
+import type { ID, ModData, PRNGSeed } from '@pkmn/sim'
+// @ts-expect-error the package ships these types but leaves them out of its export map
+import * as champions from '@pkmn/mods/champions'
+import { Field, Move, Pokemon, calculate } from '@smogon/calc'
+import { gen } from './dex'
+import type { Member } from './dex'
+
+Dex.mod('champions' as ID, champions as unknown as ModData)
+
+const base = Dex.formats.get('gen9doublescustomgame')
+/** The in-game rules that matter to a simulated game: bring 6, pick 4, level 50. */
+const format = Object.assign(Object.create(Object.getPrototypeOf(base)), base, {
+  id: 'championsdoubles',
+  name: 'Champions Doubles',
+  mod: 'champions',
+  ruleset: ['Team Preview', 'Cancel Mod', 'Picked Team Size = 4', 'Adjust Level = 50'],
+  ruleTable: null,
+})
+
+type Sim = Battle['sides'][number]['pokemon'][number]
+type Side = Battle['sides'][number]
+
+const WEATHER = { sunnyday: 'Sun', raindance: 'Rain', sandstorm: 'Sand', snowscape: 'Snow' } as const
+const TERRAIN = { electricterrain: 'Electric', grassyterrain: 'Grassy', psychicterrain: 'Psychic', mistyterrain: 'Misty' } as const
+// Moves that hit a random foe (Struggle, Outrage) take no target.
+const SINGLE_TARGET = ['normal', 'any', 'adjacentFoe']
+
+const IVS = { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 }
+const toSet = (m: Member) => ({
+  name: m.species, species: m.species, item: m.item, ability: m.ability, nature: m.nature,
+  moves: m.moves, level: 50, gender: '', evs: m.sp, ivs: IVS,
+})
+
+/** Average damage of `move` as a fraction of the defender's full HP, from the current battle state. */
+function damage(battle: Battle, attacker: Sim, defender: Sim, move: string): number {
+  const mon = (p: Sim) => {
+    // A Pokémon that can still Mega Evolve is rated as its Mega: that is how it will fight.
+    const mega = p.canMegaEvo ? battle.dex.species.get(p.canMegaEvo) : null
+    return new Pokemon(gen, mega?.name ?? p.species.name, {
+      level: 50, item: p.item ? p.getItem().name : undefined, ability: mega?.abilities[0] ?? p.getAbility().name,
+      nature: p.set.nature, evs: p.set.evs, boosts: p.boosts, curHP: p.hp,
+    })
+  }
+  try {
+    const field = new Field({
+      gameType: 'Doubles',
+      weather: WEATHER[battle.field.weather as keyof typeof WEATHER],
+      terrain: TERRAIN[battle.field.terrain as keyof typeof TERRAIN],
+    })
+    const [lo, hi] = calculate(gen, mon(attacker), mon(defender), new Move(gen, move), field).range()
+    return (lo + hi) / 2 / defender.maxhp
+  }
+  catch {
+    // The calculator and the simulator are released separately: a Pokémon only one of them knows counts as no damage.
+    return 0
+  }
+}
+
+const attacks = (p: Sim) => p.moves.filter(id => p.battle.dex.moves.get(id).category !== 'Status')
+/** The strongest hit `attacker` has into `defender`, as a fraction of its full HP. */
+const bestDamage = (battle: Battle, attacker: Sim, defender: Sim) =>
+  Math.max(0, ...attacks(attacker).map(id => damage(battle, attacker, defender, id)))
+
+const alive = (list: Sim[]) => list.filter(p => p && !p.fainted)
+
+function pickTeam(battle: Battle, side: Side): string {
+  const foes = side.foe.pokemon
+  const score = (p: Sim) => foes.reduce((sum, f) => sum + bestDamage(battle, p, f) - bestDamage(battle, f, p) / 2, 0)
+  const scores = side.pokemon.map(score)
+  // Players do not bring the same four every game: noise worth half the spread of the scores varies the pick.
+  const noise = (Math.max(...scores) - Math.min(...scores)) / 2
+  const order = scores
+    .map((s, i) => ({ i, score: s + battle.prng.random() * noise }))
+    .sort((a, b) => b.score - a.score)
+  return `team ${order.slice(0, 4).map(o => o.i + 1).join('')}`
+}
+
+function pickSwitches(battle: Battle, side: Side, slots: boolean[]): string {
+  const foes = alive(side.foe.active)
+  const bench = alive(side.pokemon).filter(p => !p.isActive)
+    .map(p => ({ p, score: foes.reduce((sum, f) => sum + bestDamage(battle, p, f) - bestDamage(battle, f, p) / 2, 0) }))
+    .sort((a, b) => b.score - a.score)
+  return slots.map((needed) => {
+    const next = needed && bench.shift()
+    return next ? `switch ${side.pokemon.indexOf(next.p) + 1}` : 'pass'
+  }).join(', ')
+}
+
+interface ActiveRequest { moves: { id: string, target: string, disabled?: boolean, pp?: number }[], canMegaEvo?: boolean }
+
+/** Picks one move for an active Pokémon. `planned` holds the damage its partner already aimed at each foe. */
+function pickMove(battle: Battle, side: Side, me: Sim, req: ActiveRequest, planned: Map<Sim, number>): string {
+  const foes = alive(side.foe.active)
+  const ally = alive(side.active).find(p => p !== me)
+  const left = (t: Sim) => Math.max(0, t.hp / t.maxhp - (planned.get(t) ?? 0))
+  const loc = (t: Sim) => side.foe.active.indexOf(t) + 1
+  // What a hit is worth: the HP it removes, plus a bonus for the knock-out.
+  const worth = (t: Sim, dmg: number) => Math.min(dmg, left(t)) + (left(t) > 0 && dmg >= left(t) ? 0.3 : 0)
+  const mySpeed = alive(side.pokemon).reduce((s, p) => s + p.storedStats.spe, 0) / alive(side.pokemon).length
+  const foeSpeed = alive(side.foe.pokemon).reduce((s, p) => s + p.storedStats.spe, 0) / alive(side.foe.pokemon).length
+
+  let best = { choice: '', score: -Infinity, target: undefined as Sim | undefined, dmg: 0 }
+  const offer = (choice: string, score: number, target?: Sim, dmg = 0) => {
+    score += battle.prng.random() * 0.05
+    if (score > best.score) best = { choice, score, target, dmg }
+  }
+
+  req.moves.forEach((m, i) => {
+    if (m.disabled || m.pp === 0) return
+    const move = battle.dex.moves.get(m.id)
+    const n = i + 1
+    const accuracy = move.accuracy === true ? 1 : move.accuracy / 100
+    if (move.category === 'Status') {
+      if (move.stallingMove) {
+        const inDanger = foes.some(f => bestDamage(battle, f, me) >= me.hp / me.maxhp)
+        if (inDanger && !me.volatiles.stall) offer(`move ${n}`, 0.45)
+      }
+      else if (m.id === 'trickroom') {
+        if (!battle.field.pseudoWeather.trickroom && mySpeed < foeSpeed) offer(`move ${n}`, 0.9)
+      }
+      else if (m.id === 'tailwind') {
+        if (!side.sideConditions.tailwind && !battle.field.pseudoWeather.trickroom) offer(`move ${n}`, 0.6)
+      }
+      return
+    }
+    // Fake Out only works on the first turn out, where the flinch is worth more than its damage.
+    if (m.id === 'fakeout' && me.activeMoveActions > 0) return
+    const bonus = m.id === 'fakeout' ? 0.4 : 0
+    if (SINGLE_TARGET.includes(m.target)) {
+      for (const f of foes) {
+        const dmg = damage(battle, me, f, m.id)
+        offer(`move ${n} ${loc(f)}`, worth(f, dmg) * accuracy + bonus, f, dmg)
+      }
+    }
+    else {
+      let score = foes.reduce((sum, f) => sum + worth(f, damage(battle, me, f, m.id)), 0)
+      if (m.target === 'allAdjacent' && ally) score -= 1.5 * Math.min(damage(battle, me, ally, m.id), ally.hp / ally.maxhp)
+      offer(`move ${n}`, score * accuracy)
+    }
+  })
+
+  if (!best.choice) {
+    // Nothing scored (only unused status moves, or a forced move): take the first move the simulator allows.
+    const i = Math.max(0, req.moves.findIndex(m => !m.disabled))
+    const target = SINGLE_TARGET.includes(req.moves[i]?.target ?? '') && foes[0] ? ` ${loc(foes[0])}` : ''
+    best.choice = `move ${i + 1}${target}`
+  }
+  if (best.target) planned.set(best.target, (planned.get(best.target) ?? 0) + best.dmg)
+  return best.choice
+}
+
+function choose(battle: Battle, side: Side): string {
+  const req = side.activeRequest as { teamPreview?: boolean, forceSwitch?: boolean[], active?: ActiveRequest[] }
+  if (req.teamPreview) return pickTeam(battle, side)
+  if (req.forceSwitch) return pickSwitches(battle, side, req.forceSwitch)
+  const planned = new Map<Sim, number>()
+  // One Mega Evolution per game: the first Pokémon that can takes it.
+  let mega = true
+  return (req.active ?? []).map((active, i) => {
+    const me = side.active[i]
+    if (!me || me.fainted || me.volatiles.commanding) return 'pass'
+    const evolve = mega && active.canMegaEvo
+    if (evolve) mega = false
+    return pickMove(battle, side, me, active, planned) + (evolve ? ' mega' : '')
+  }).join(', ')
+}
+
+/** Choices the simulator refused since the module loaded. Tests keep this empty. */
+export const refused: string[] = []
+
+/** Plays one game. Returns 1 when `a` wins, 0 when `b` wins, 0.5 for a tie or a game that never ends. */
+export function playGame(a: Member[], b: Member[], seed: number, debug?: (log: string[]) => void): number {
+  const battle = new Battle({ format, formatid: format.id, seed: [seed, seed >>> 8, seed >>> 16, 1].map(x => x & 0xffff).join(',') as PRNGSeed })
+  battle.setPlayer('p1', { name: 'a', team: a.map(toSet) })
+  battle.setPlayer('p2', { name: 'b', team: b.map(toSet) })
+  for (let step = 0; !battle.ended && step < 400; step++) {
+    for (const side of battle.sides) {
+      const req = side.activeRequest
+      if (!req || req.wait || side.isChoiceDone()) continue
+      // A choice the simulator refuses (a rare edge case of the bot) falls back to its default one.
+      if (!side.choose(choose(battle, side))) {
+        refused.push(`${side.choice.error} << ${choose(battle, side)}`)
+        side.choose('default')
+      }
+    }
+    if (battle.allChoicesDone()) battle.commitChoices()
+  }
+  if (debug) debug(battle.log)
+  return battle.winner === 'a' ? 1 : battle.winner === 'b' ? 0 : 0.5
+}
+
+/** A team can be simulated once every member has a move. */
+export const playable = (team: Member[]) => team.length > 0 && team.every(m => m.moves.length > 0)

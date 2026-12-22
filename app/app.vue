@@ -7,6 +7,7 @@ watch(team, saveTeam, { deep: true })
 
 const tabs = computed(() => [
   { label: t('tabs.threats'), slot: 'threats' as const },
+  { label: t('tabs.winrate'), slot: 'winrate' as const },
   { label: t('tabs.types'), slot: 'types' as const },
   { label: t('tabs.roles'), slot: 'roles' as const },
   { label: t('tabs.speed'), slot: 'speed' as const },
@@ -39,6 +40,9 @@ const tabs = computed(() => [
           >
             <template #threats>
               <AnalysisThreats />
+            </template>
+            <template #winrate>
+              <AnalysisWinRate />
             </template>
             <template #types>
               <AnalysisTypes />

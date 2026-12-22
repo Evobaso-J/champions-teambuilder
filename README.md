@@ -10,7 +10,8 @@ Built on Nuxt 4, Nuxt UI 4 and Tailwind 4. Analysis runs in the browser with `@s
 ```bash
 pnpm dev        # dev server
 pnpm test run   # tests
-pnpm meta       # refresh shared/meta.json from public Pokémon Showdown replays
+pnpm meta       # refresh shared/meta.json and shared/teams.json from public Pokémon Showdown replays
+pnpm baseline   # replay the common teams against each other, into shared/baseline.json (minutes)
 pnpm demo       # static build that runs from any folder, in .output/public
 ```
 
@@ -25,6 +26,21 @@ with `NODE_USE_ENV_PROXY=1`.
 - `vendor/smogon-calc-*.tgz` is `@smogon/calc` built from the damage-calc repository at the commit
   in its file name. The npm release (0.12.0) lacks part of the Champions roster. Replace it with
   the npm package once a newer release ships.
+
+## Simulated win rate
+
+`shared/sim.ts` plays full games with the Pokémon Showdown simulator (`@pkmn/sim` with the
+Champions mod) between the user's team and the 20 most common teams in `shared/teams.json`.
+Games run in the browser; the simulator is a separate chunk loaded on first use.
+
+- Both sides use the same bot: it attacks where it deals the most damage and knows Fake Out,
+  Protect, Trick Room and Tailwind. It never switches by choice and ignores other status moves,
+  so teams built on support moves or pivoting score lower than they should.
+- Team sheets hide stat points, so `scripts/meta.mjs` gives every common team a textbook spread.
+- `shared/baseline.json` holds each common team's win rate against the others with this bot, and
+  `agreement`: the rank correlation between those rates and the teams' real results in replays.
+  Read a win rate with that number in mind.
+- Run `pnpm baseline` after `pnpm meta` or after any change to the bot.
 
 ## AI advice
 

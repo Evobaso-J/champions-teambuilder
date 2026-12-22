@@ -7,8 +7,8 @@
  "pokemon": [
   {
    "name": "Sneasler",
-   "usage": 54,
-   "sheets": 1289,
+   "usage": 53,
+   "sheets": 1263,
    "items": [
     {
      "name": "White Herb",
@@ -36,7 +36,7 @@
    "natures": [
     {
      "name": "Adamant",
-     "pct": 62
+     "pct": 61
     },
     {
      "name": "Jolly",
@@ -50,7 +50,7 @@
     },
     {
      "name": "Protect",
-     "pct": 90
+     "pct": 91
     },
     {
      "name": "Dire Claw",
@@ -58,11 +58,11 @@
     },
     {
      "name": "Fake Out",
-     "pct": 68
+     "pct": 67
     },
     {
      "name": "Gunk Shot",
-     "pct": 18
+     "pct": 19
     },
     {
      "name": "Rock Tomb",
@@ -73,15 +73,15 @@
      "pct": 6
     },
     {
-     "name": "Coaching",
+     "name": "Acrobatics",
      "pct": 5
     }
    ]
   },
   {
    "name": "Rillaboom",
-   "usage": 50,
-   "sheets": 1127,
+   "usage": 51,
+   "sheets": 1116,
    "items": [
     {
      "name": "Assault Vest",
@@ -89,7 +89,7 @@
     },
     {
      "name": "Life Orb",
-     "pct": 27
+     "pct": 26
     },
     {
      "name": "Miracle Seed",
@@ -127,11 +127,11 @@
     },
     {
      "name": "High Horsepower",
-     "pct": 86
+     "pct": 85
     },
     {
      "name": "U-turn",
-     "pct": 14
+     "pct": 15
     },
     {
      "name": "Protect",
@@ -149,16 +149,16 @@
   },
   {
    "name": "Basculegion",
-   "usage": 37,
-   "sheets": 933,
+   "usage": 38,
+   "sheets": 922,
    "items": [
     {
      "name": "Focus Sash",
-     "pct": 50
+     "pct": 47
     },
     {
      "name": "Choice Scarf",
-     "pct": 20
+     "pct": 21
     },
     {
      "name": "Life Orb",
@@ -168,7 +168,7 @@
    "abilities": [
     {
      "name": "Adaptability",
-     "pct": 97
+     "pct": 96
     },
     {
      "name": "Swift Swim",
@@ -182,7 +182,7 @@
     },
     {
      "name": "Jolly",
-     "pct": 26
+     "pct": 27
     }
    ],
    "moves": [
@@ -196,19 +196,19 @@
     },
     {
      "name": "Protect",
-     "pct": 74
+     "pct": 73
     },
     {
      "name": "Wave Crash",
-     "pct": 54
+     "pct": 56
     },
     {
      "name": "Liquidation",
-     "pct": 46
+     "pct": 44
     },
     {
      "name": "Flip Turn",
-     "pct": 25
+     "pct": 26
     },
     {
      "name": "Phantom Force",
@@ -223,11 +223,11 @@
   {
    "name": "Incineroar",
    "usage": 26,
-   "sheets": 673,
+   "sheets": 666,
    "items": [
     {
      "name": "Sitrus Berry",
-     "pct": 88
+     "pct": 87
     },
     {
      "name": "Chople Berry",
@@ -247,11 +247,11 @@
    "natures": [
     {
      "name": "Careful",
-     "pct": 67
+     "pct": 66
     },
     {
      "name": "Adamant",
-     "pct": 10
+     "pct": 11
     }
    ],
    "moves": [
@@ -261,7 +261,7 @@
     },
     {
      "name": "Flare Blitz",
-     "pct": 100
+     "pct": 99
     },
     {
      "name": "Parting Shot",
@@ -269,30 +269,30 @@
     },
     {
      "name": "Taunt",
-     "pct": 41
+     "pct": 40
     },
     {
      "name": "Darkest Lariat",
-     "pct": 16
+     "pct": 15
     },
     {
      "name": "Throat Chop",
      "pct": 15
     },
     {
-     "name": "Helping Hand",
-     "pct": 13
+     "name": "Protect",
+     "pct": 14
     },
     {
-     "name": "Protect",
-     "pct": 13
+     "name": "Helping Hand",
+     "pct": 14
     }
    ]
   },
   {
    "name": "Kingambit",
    "usage": 26,
-   "sheets": 421,
+   "sheets": 427,
    "items": [
     {
      "name": "Life Orb",
@@ -300,7 +300,7 @@
     },
     {
      "name": "Chople Berry",
-     "pct": 21
+     "pct": 22
     },
     {
      "name": "Black Glasses",
@@ -316,11 +316,11 @@
    "natures": [
     {
      "name": "Adamant",
-     "pct": 97
+     "pct": 96
     },
     {
      "name": "Brave",
-     "pct": 3
+     "pct": 4
     }
    ],
    "moves": [
@@ -334,7 +334,7 @@
     },
     {
      "name": "Protect",
-     "pct": 70
+     "pct": 69
     },
     {
      "name": "Iron Head",
@@ -342,11 +342,11 @@
     },
     {
      "name": "Swords Dance",
-     "pct": 42
+     "pct": 43
     },
     {
      "name": "Low Kick",
-     "pct": 31
+     "pct": 33
     },
     {
      "name": "Poison Jab",
@@ -356,8 +356,8 @@
   },
   {
    "name": "Salamence",
-   "usage": 23,
-   "sheets": 574,
+   "usage": 22,
+   "sheets": 532,
    "items": [
     {
      "name": "Salamencite",
@@ -373,11 +373,11 @@
    "natures": [
     {
      "name": "Modest",
-     "pct": 53
+     "pct": 55
     },
     {
      "name": "Timid",
-     "pct": 36
+     "pct": 35
     }
    ],
    "moves": [
@@ -407,7 +407,7 @@
     },
     {
      "name": "Flamethrower",
-     "pct": 1
+     "pct": 2
     },
     {
      "name": "Substitute",
@@ -418,7 +418,7 @@
   {
    "name": "Floette-Eternal",
    "usage": 21,
-   "sheets": 602,
+   "sheets": 597,
    "items": [
     {
      "name": "Floettite",
@@ -428,21 +428,21 @@
    "abilities": [
     {
      "name": "Flower Veil",
-     "pct": 100
+     "pct": 99
     },
     {
      "name": "Symbiosis",
-     "pct": 0
+     "pct": 1
     }
    ],
    "natures": [
     {
      "name": "Modest",
-     "pct": 97
+     "pct": 96
     },
     {
      "name": "Timid",
-     "pct": 1
+     "pct": 2
     }
    ],
    "moves": [
@@ -452,11 +452,11 @@
     },
     {
      "name": "Calm Mind",
-     "pct": 86
+     "pct": 85
     },
     {
      "name": "Moonblast",
-     "pct": 76
+     "pct": 75
     },
     {
      "name": "Draining Kiss",
@@ -464,7 +464,7 @@
     },
     {
      "name": "Dazzling Gleam",
-     "pct": 50
+     "pct": 52
     },
     {
      "name": "Light of Ruin",
@@ -473,86 +473,17 @@
    ]
   },
   {
-   "name": "Raichu",
-   "usage": 20,
-   "sheets": 392,
-   "items": [
-    {
-     "name": "Raichunite Y",
-     "pct": 87
-    },
-    {
-     "name": "Raichunite X",
-     "pct": 13
-    }
-   ],
-   "abilities": [
-    {
-     "name": "Lightning Rod",
-     "pct": 87
-    },
-    {
-     "name": "Static",
-     "pct": 13
-    }
-   ],
-   "natures": [
-    {
-     "name": "Timid",
-     "pct": 80
-    },
-    {
-     "name": "Jolly",
-     "pct": 13
-    }
-   ],
-   "moves": [
-    {
-     "name": "Fake Out",
-     "pct": 98
-    },
-    {
-     "name": "Protect",
-     "pct": 87
-    },
-    {
-     "name": "Focus Blast",
-     "pct": 87
-    },
-    {
-     "name": "Zap Cannon",
-     "pct": 76
-    },
-    {
-     "name": "Volt Switch",
-     "pct": 15
-    },
-    {
-     "name": "Volt Tackle",
-     "pct": 13
-    },
-    {
-     "name": "Thunderbolt",
-     "pct": 11
-    },
-    {
-     "name": "Feint",
-     "pct": 8
-    }
-   ]
-  },
-  {
    "name": "Heatran",
-   "usage": 19,
-   "sheets": 395,
+   "usage": 21,
+   "sheets": 402,
    "items": [
     {
      "name": "Shuca Berry",
-     "pct": 50
+     "pct": 49
     },
     {
      "name": "Leftovers",
-     "pct": 32
+     "pct": 33
     },
     {
      "name": "Heatranite",
@@ -598,11 +529,11 @@
     },
     {
      "name": "Magma Storm",
-     "pct": 36
+     "pct": 35
     },
     {
      "name": "Power Gem",
-     "pct": 7
+     "pct": 6
     },
     {
      "name": "Overheat",
@@ -611,9 +542,78 @@
    ]
   },
   {
+   "name": "Raichu",
+   "usage": 20,
+   "sheets": 406,
+   "items": [
+    {
+     "name": "Raichunite Y",
+     "pct": 85
+    },
+    {
+     "name": "Raichunite X",
+     "pct": 15
+    }
+   ],
+   "abilities": [
+    {
+     "name": "Lightning Rod",
+     "pct": 87
+    },
+    {
+     "name": "Static",
+     "pct": 13
+    }
+   ],
+   "natures": [
+    {
+     "name": "Timid",
+     "pct": 78
+    },
+    {
+     "name": "Jolly",
+     "pct": 14
+    }
+   ],
+   "moves": [
+    {
+     "name": "Fake Out",
+     "pct": 98
+    },
+    {
+     "name": "Protect",
+     "pct": 86
+    },
+    {
+     "name": "Focus Blast",
+     "pct": 85
+    },
+    {
+     "name": "Zap Cannon",
+     "pct": 73
+    },
+    {
+     "name": "Volt Switch",
+     "pct": 17
+    },
+    {
+     "name": "Volt Tackle",
+     "pct": 15
+    },
+    {
+     "name": "Thunderbolt",
+     "pct": 12
+    },
+    {
+     "name": "Feint",
+     "pct": 9
+    }
+   ]
+  },
+  {
    "name": "Staraptor",
-   "usage": 16,
-   "sheets": 221,
+   "usage": 17,
+   "sheets": 227,
    "items": [
     {
      "name": "Staraptite",
@@ -682,7 +682,7 @@
   {
    "name": "Charizard",
    "usage": 16,
-   "sheets": 378,
+   "sheets": 372,
    "items": [
     {
      "name": "Charizardite Y",
@@ -706,11 +706,11 @@
    "natures": [
     {
      "name": "Modest",
-     "pct": 82
+     "pct": 83
     },
     {
      "name": "Timid",
-     "pct": 17
+     "pct": 16
     }
    ],
    "moves": [
@@ -724,19 +724,19 @@
     },
     {
      "name": "Weather Ball",
-     "pct": 98
-    },
-    {
-     "name": "Solar Beam",
-     "pct": 46
+     "pct": 97
     },
     {
      "name": "Scorching Sands",
-     "pct": 44
+     "pct": 47
+    },
+    {
+     "name": "Solar Beam",
+     "pct": 43
     },
     {
      "name": "Hurricane",
-     "pct": 8
+     "pct": 9
     },
     {
      "name": "Ancient Power",
@@ -749,86 +749,17 @@
    ]
   },
   {
-   "name": "Whimsicott",
-   "usage": 15,
-   "sheets": 386,
-   "items": [
-    {
-     "name": "Focus Sash",
-     "pct": 92
-    },
-    {
-     "name": "Occa Berry",
-     "pct": 3
-    },
-    {
-     "name": "Rocky Helmet",
-     "pct": 2
-    }
-   ],
-   "abilities": [
-    {
-     "name": "Prankster",
-     "pct": 100
-    }
-   ],
-   "natures": [
-    {
-     "name": "Timid",
-     "pct": 86
-    },
-    {
-     "name": "Modest",
-     "pct": 8
-    }
-   ],
-   "moves": [
-    {
-     "name": "Tailwind",
-     "pct": 100
-    },
-    {
-     "name": "Moonblast",
-     "pct": 98
-    },
-    {
-     "name": "Protect",
-     "pct": 93
-    },
-    {
-     "name": "Encore",
-     "pct": 92
-    },
-    {
-     "name": "Helping Hand",
-     "pct": 4
-    },
-    {
-     "name": "Sunny Day",
-     "pct": 3
-    },
-    {
-     "name": "Fake Tears",
-     "pct": 2
-    },
-    {
-     "name": "Taunt",
-     "pct": 2
-    }
-   ]
-  },
-  {
    "name": "Garchomp",
    "usage": 15,
-   "sheets": 357,
+   "sheets": 377,
    "items": [
     {
-     "name": "Choice Scarf",
-     "pct": 29
+     "name": "Life Orb",
+     "pct": 28
     },
     {
-     "name": "Life Orb",
-     "pct": 27
+     "name": "Choice Scarf",
+     "pct": 28
     },
     {
      "name": "Garchompite Z",
@@ -862,7 +793,7 @@
     },
     {
      "name": "Rock Slide",
-     "pct": 75
+     "pct": 74
     },
     {
      "name": "Dragon Claw",
@@ -874,7 +805,7 @@
     },
     {
      "name": "Earthquake",
-     "pct": 35
+     "pct": 34
     },
     {
      "name": "Earth Power",
@@ -891,20 +822,89 @@
    ]
   },
   {
-   "name": "Regidrago",
+   "name": "Whimsicott",
    "usage": 15,
-   "sheets": 306,
+   "sheets": 378,
+   "items": [
+    {
+     "name": "Focus Sash",
+     "pct": 92
+    },
+    {
+     "name": "Occa Berry",
+     "pct": 3
+    },
+    {
+     "name": "Rocky Helmet",
+     "pct": 2
+    }
+   ],
+   "abilities": [
+    {
+     "name": "Prankster",
+     "pct": 100
+    }
+   ],
+   "natures": [
+    {
+     "name": "Timid",
+     "pct": 86
+    },
+    {
+     "name": "Modest",
+     "pct": 9
+    }
+   ],
+   "moves": [
+    {
+     "name": "Tailwind",
+     "pct": 100
+    },
+    {
+     "name": "Moonblast",
+     "pct": 98
+    },
+    {
+     "name": "Encore",
+     "pct": 92
+    },
+    {
+     "name": "Protect",
+     "pct": 92
+    },
+    {
+     "name": "Helping Hand",
+     "pct": 4
+    },
+    {
+     "name": "Sunny Day",
+     "pct": 3
+    },
+    {
+     "name": "Fake Tears",
+     "pct": 2
+    },
+    {
+     "name": "Taunt",
+     "pct": 2
+    }
+   ]
+  },
+  {
+   "name": "Regidrago",
+   "usage": 14,
+   "sheets": 286,
    "items": [
     {
      "name": "Life Orb",
-     "pct": 58
-    },
-    {
-     "name": "Dragon Fang",
-     "pct": 20
+     "pct": 57
     },
     {
      "name": "Choice Scarf",
+     "pct": 21
+    },
+    {
+     "name": "Dragon Fang",
      "pct": 20
     }
    ],
@@ -917,11 +917,11 @@
    "natures": [
     {
      "name": "Timid",
-     "pct": 57
+     "pct": 56
     },
     {
      "name": "Modest",
-     "pct": 41
+     "pct": 42
     }
    ],
    "moves": [
@@ -939,11 +939,11 @@
     },
     {
      "name": "Protect",
-     "pct": 79
+     "pct": 78
     },
     {
      "name": "Dragon Pulse",
-     "pct": 19
+     "pct": 20
     },
     {
      "name": "Breaking Swipe",
@@ -960,147 +960,9 @@
    ]
   },
   {
-   "name": "Primarina",
-   "usage": 15,
-   "sheets": 310,
-   "items": [
-    {
-     "name": "Leftovers",
-     "pct": 51
-    },
-    {
-     "name": "Life Orb",
-     "pct": 19
-    },
-    {
-     "name": "Assault Vest",
-     "pct": 13
-    }
-   ],
-   "abilities": [
-    {
-     "name": "Liquid Voice",
-     "pct": 100
-    }
-   ],
-   "natures": [
-    {
-     "name": "Modest",
-     "pct": 91
-    },
-    {
-     "name": "Quiet",
-     "pct": 7
-    }
-   ],
-   "moves": [
-    {
-     "name": "Hyper Voice",
-     "pct": 100
-    },
-    {
-     "name": "Moonblast",
-     "pct": 100
-    },
-    {
-     "name": "Protect",
-     "pct": 81
-    },
-    {
-     "name": "Calm Mind",
-     "pct": 45
-    },
-    {
-     "name": "Haze",
-     "pct": 26
-    },
-    {
-     "name": "Dazzling Gleam",
-     "pct": 24
-    },
-    {
-     "name": "Aqua Jet",
-     "pct": 14
-    },
-    {
-     "name": "Hydro Cannon",
-     "pct": 3
-    }
-   ]
-  },
-  {
-   "name": "Indeedee-F",
-   "usage": 14,
-   "sheets": 307,
-   "items": [
-    {
-     "name": "Rocky Helmet",
-     "pct": 60
-    },
-    {
-     "name": "Terrain Extender",
-     "pct": 12
-    },
-    {
-     "name": "Psychic Seed",
-     "pct": 11
-    }
-   ],
-   "abilities": [
-    {
-     "name": "Psychic Surge",
-     "pct": 100
-    }
-   ],
-   "natures": [
-    {
-     "name": "Bold",
-     "pct": 66
-    },
-    {
-     "name": "Relaxed",
-     "pct": 27
-    }
-   ],
-   "moves": [
-    {
-     "name": "Follow Me",
-     "pct": 100
-    },
-    {
-     "name": "Psychic",
-     "pct": 90
-    },
-    {
-     "name": "Helping Hand",
-     "pct": 78
-    },
-    {
-     "name": "Protect",
-     "pct": 50
-    },
-    {
-     "name": "Trick Room",
-     "pct": 41
-    },
-    {
-     "name": "Heal Pulse",
-     "pct": 17
-    },
-    {
-     "name": "Light Screen",
-     "pct": 11
-    },
-    {
-     "name": "Imprison",
-     "pct": 5
-    }
-   ]
-  },
-  {
    "name": "Froslass",
-   "usage": 13,
-   "sheets": 300,
+   "usage": 14,
+   "sheets": 303,
    "items": [
     {
      "name": "Froslassite",
@@ -1114,21 +976,21 @@
    "abilities": [
     {
      "name": "Cursed Body",
-     "pct": 89
+     "pct": 88
     },
     {
      "name": "Snow Cloak",
-     "pct": 11
+     "pct": 12
     }
    ],
    "natures": [
     {
      "name": "Modest",
-     "pct": 66
+     "pct": 64
     },
     {
      "name": "Timid",
-     "pct": 34
+     "pct": 36
     }
    ],
    "moves": [
@@ -1141,11 +1003,11 @@
      "pct": 100
     },
     {
-     "name": "Protect",
+     "name": "Aurora Veil",
      "pct": 99
     },
     {
-     "name": "Aurora Veil",
+     "name": "Protect",
      "pct": 99
     },
     {
@@ -1167,13 +1029,151 @@
    ]
   },
   {
+   "name": "Primarina",
+   "usage": 14,
+   "sheets": 302,
+   "items": [
+    {
+     "name": "Leftovers",
+     "pct": 49
+    },
+    {
+     "name": "Life Orb",
+     "pct": 19
+    },
+    {
+     "name": "Assault Vest",
+     "pct": 13
+    }
+   ],
+   "abilities": [
+    {
+     "name": "Liquid Voice",
+     "pct": 100
+    }
+   ],
+   "natures": [
+    {
+     "name": "Modest",
+     "pct": 92
+    },
+    {
+     "name": "Quiet",
+     "pct": 6
+    }
+   ],
+   "moves": [
+    {
+     "name": "Hyper Voice",
+     "pct": 100
+    },
+    {
+     "name": "Moonblast",
+     "pct": 99
+    },
+    {
+     "name": "Protect",
+     "pct": 81
+    },
+    {
+     "name": "Calm Mind",
+     "pct": 46
+    },
+    {
+     "name": "Dazzling Gleam",
+     "pct": 25
+    },
+    {
+     "name": "Haze",
+     "pct": 24
+    },
+    {
+     "name": "Aqua Jet",
+     "pct": 14
+    },
+    {
+     "name": "Hydro Cannon",
+     "pct": 3
+    }
+   ]
+  },
+  {
+   "name": "Indeedee-F",
+   "usage": 14,
+   "sheets": 297,
+   "items": [
+    {
+     "name": "Rocky Helmet",
+     "pct": 60
+    },
+    {
+     "name": "Psychic Seed",
+     "pct": 12
+    },
+    {
+     "name": "Terrain Extender",
+     "pct": 10
+    }
+   ],
+   "abilities": [
+    {
+     "name": "Psychic Surge",
+     "pct": 100
+    }
+   ],
+   "natures": [
+    {
+     "name": "Bold",
+     "pct": 63
+    },
+    {
+     "name": "Relaxed",
+     "pct": 28
+    }
+   ],
+   "moves": [
+    {
+     "name": "Follow Me",
+     "pct": 100
+    },
+    {
+     "name": "Psychic",
+     "pct": 89
+    },
+    {
+     "name": "Helping Hand",
+     "pct": 78
+    },
+    {
+     "name": "Protect",
+     "pct": 48
+    },
+    {
+     "name": "Trick Room",
+     "pct": 44
+    },
+    {
+     "name": "Heal Pulse",
+     "pct": 16
+    },
+    {
+     "name": "Light Screen",
+     "pct": 10
+    },
+    {
+     "name": "Imprison",
+     "pct": 5
+    }
+   ]
+  },
+  {
    "name": "Farigiraf",
    "usage": 12,
-   "sheets": 241,
+   "sheets": 251,
    "items": [
     {
      "name": "Sitrus Berry",
-     "pct": 88
+     "pct": 87
     },
     {
      "name": "Colbur Berry",
@@ -1197,11 +1197,11 @@
    "natures": [
     {
      "name": "Calm",
-     "pct": 41
+     "pct": 43
     },
     {
      "name": "Bold",
-     "pct": 26
+     "pct": 22
     }
    ],
    "moves": [
@@ -1223,7 +1223,7 @@
     },
     {
      "name": "Thunderbolt",
-     "pct": 17
+     "pct": 18
     },
     {
      "name": "Twin Beam",
@@ -1235,14 +1235,14 @@
     },
     {
      "name": "Hyper Voice",
-     "pct": 5
+     "pct": 6
     }
    ]
   },
   {
    "name": "Gholdengo",
    "usage": 10,
-   "sheets": 109,
+   "sheets": 104,
    "items": [
     {
      "name": "Life Orb",
@@ -1250,7 +1250,7 @@
     },
     {
      "name": "Choice Specs",
-     "pct": 19
+     "pct": 18
     },
     {
      "name": "Leftovers",
@@ -1266,11 +1266,11 @@
    "natures": [
     {
      "name": "Modest",
-     "pct": 74
+     "pct": 72
     },
     {
      "name": "Timid",
-     "pct": 21
+     "pct": 23
     }
    ],
    "moves": [
@@ -1291,27 +1291,169 @@
      "pct": 77
     },
     {
-     "name": "Power Gem",
-     "pct": 15
-    },
-    {
      "name": "Trick",
      "pct": 15
     },
     {
-     "name": "Dazzling Gleam",
-     "pct": 6
+     "name": "Power Gem",
+     "pct": 13
     },
     {
      "name": "Thunderbolt",
      "pct": 6
+    },
+    {
+     "name": "Dazzling Gleam",
+     "pct": 4
+    }
+   ]
+  },
+  {
+   "name": "Archaludon",
+   "usage": 8,
+   "sheets": 156,
+   "items": [
+    {
+     "name": "Leftovers",
+     "pct": 47
+    },
+    {
+     "name": "Assault Vest",
+     "pct": 40
+    },
+    {
+     "name": "Sitrus Berry",
+     "pct": 12
+    }
+   ],
+   "abilities": [
+    {
+     "name": "Stamina",
+     "pct": 99
+    },
+    {
+     "name": "Sturdy",
+     "pct": 1
+    }
+   ],
+   "natures": [
+    {
+     "name": "Calm",
+     "pct": 54
+    },
+    {
+     "name": "Modest",
+     "pct": 20
+    }
+   ],
+   "moves": [
+    {
+     "name": "Electro Shot",
+     "pct": 100
+    },
+    {
+     "name": "Dragon Pulse",
+     "pct": 74
+    },
+    {
+     "name": "Protect",
+     "pct": 60
+    },
+    {
+     "name": "Snarl",
+     "pct": 56
+    },
+    {
+     "name": "Aura Sphere",
+     "pct": 40
+    },
+    {
+     "name": "Flash Cannon",
+     "pct": 37
+    },
+    {
+     "name": "Draco Meteor",
+     "pct": 29
+    },
+    {
+     "name": "Dark Pulse",
+     "pct": 2
+    }
+   ]
+  },
+  {
+   "name": "Milotic",
+   "usage": 8,
+   "sheets": 98,
+   "items": [
+    {
+     "name": "Leftovers",
+     "pct": 57
+    },
+    {
+     "name": "Sitrus Berry",
+     "pct": 31
+    },
+    {
+     "name": "Rindo Berry",
+     "pct": 9
+    }
+   ],
+   "abilities": [
+    {
+     "name": "Competitive",
+     "pct": 100
+    }
+   ],
+   "natures": [
+    {
+     "name": "Calm",
+     "pct": 66
+    },
+    {
+     "name": "Modest",
+     "pct": 22
+    }
+   ],
+   "moves": [
+    {
+     "name": "Protect",
+     "pct": 81
+    },
+    {
+     "name": "Icy Wind",
+     "pct": 77
+    },
+    {
+     "name": "Scald",
+     "pct": 68
+    },
+    {
+     "name": "Recover",
+     "pct": 42
+    },
+    {
+     "name": "Ice Beam",
+     "pct": 41
+    },
+    {
+     "name": "Muddy Water",
+     "pct": 32
+    },
+    {
+     "name": "Hypnosis",
+     "pct": 23
+    },
+    {
+     "name": "Coil",
+     "pct": 23
     }
    ]
   },
   {
    "name": "Tyranitar",
    "usage": 8,
-   "sheets": 100,
+   "sheets": 94,
    "items": [
     {
      "name": "Tyranitarite",
@@ -1335,11 +1477,11 @@
    "natures": [
     {
      "name": "Jolly",
-     "pct": 65
+     "pct": 63
     },
     {
      "name": "Adamant",
-     "pct": 32
+     "pct": 34
     }
    ],
    "moves": [
@@ -1357,11 +1499,11 @@
     },
     {
      "name": "Dragon Dance",
-     "pct": 59
+     "pct": 57
     },
     {
      "name": "Low Kick",
-     "pct": 27
+     "pct": 28
     },
     {
      "name": "Snarl",
@@ -1378,155 +1520,17 @@
    ]
   },
   {
-   "name": "Archaludon",
-   "usage": 8,
-   "sheets": 152,
-   "items": [
-    {
-     "name": "Leftovers",
-     "pct": 45
-    },
-    {
-     "name": "Assault Vest",
-     "pct": 40
-    },
-    {
-     "name": "Sitrus Berry",
-     "pct": 13
-    }
-   ],
-   "abilities": [
-    {
-     "name": "Stamina",
-     "pct": 99
-    },
-    {
-     "name": "Sturdy",
-     "pct": 1
-    }
-   ],
-   "natures": [
-    {
-     "name": "Calm",
-     "pct": 54
-    },
-    {
-     "name": "Bold",
-     "pct": 20
-    }
-   ],
-   "moves": [
-    {
-     "name": "Electro Shot",
-     "pct": 100
-    },
-    {
-     "name": "Dragon Pulse",
-     "pct": 74
-    },
-    {
-     "name": "Protect",
-     "pct": 60
-    },
-    {
-     "name": "Snarl",
-     "pct": 54
-    },
-    {
-     "name": "Aura Sphere",
-     "pct": 41
-    },
-    {
-     "name": "Flash Cannon",
-     "pct": 38
-    },
-    {
-     "name": "Draco Meteor",
-     "pct": 29
-    },
-    {
-     "name": "Dark Pulse",
-     "pct": 2
-    }
-   ]
-  },
-  {
-   "name": "Milotic",
-   "usage": 7,
-   "sheets": 91,
-   "items": [
-    {
-     "name": "Leftovers",
-     "pct": 55
-    },
-    {
-     "name": "Sitrus Berry",
-     "pct": 32
-    },
-    {
-     "name": "Rindo Berry",
-     "pct": 10
-    }
-   ],
-   "abilities": [
-    {
-     "name": "Competitive",
-     "pct": 100
-    }
-   ],
-   "natures": [
-    {
-     "name": "Calm",
-     "pct": 66
-    },
-    {
-     "name": "Modest",
-     "pct": 22
-    }
-   ],
-   "moves": [
-    {
-     "name": "Protect",
-     "pct": 79
-    },
-    {
-     "name": "Icy Wind",
-     "pct": 77
-    },
-    {
-     "name": "Scald",
-     "pct": 68
-    },
-    {
-     "name": "Ice Beam",
-     "pct": 43
-    },
-    {
-     "name": "Recover",
-     "pct": 36
-    },
-    {
-     "name": "Muddy Water",
-     "pct": 32
-    },
-    {
-     "name": "Hypnosis",
-     "pct": 25
-    },
-    {
-     "name": "Coil",
-     "pct": 25
-    }
-   ]
-  },
-  {
    "name": "Metagross",
    "usage": 7,
-   "sheets": 183,
+   "sheets": 177,
    "items": [
     {
      "name": "Metagrossite",
-     "pct": 100
+     "pct": 99
+    },
+    {
+     "name": "Metal Coat",
+     "pct": 1
     }
    ],
    "abilities": [
@@ -1538,37 +1542,37 @@
    "natures": [
     {
      "name": "Adamant",
-     "pct": 88
+     "pct": 85
     },
     {
      "name": "Jolly",
-     "pct": 12
+     "pct": 15
     }
    ],
    "moves": [
-    {
-     "name": "Psychic Fangs",
-     "pct": 99
-    },
     {
      "name": "Protect",
      "pct": 98
     },
     {
+     "name": "Psychic Fangs",
+     "pct": 98
+    },
+    {
      "name": "Stomping Tantrum",
-     "pct": 95
+     "pct": 94
     },
     {
      "name": "Iron Head",
-     "pct": 66
+     "pct": 63
     },
     {
      "name": "Steel Roller",
-     "pct": 24
+     "pct": 27
     },
     {
      "name": "Hard Press",
-     "pct": 9
+     "pct": 10
     },
     {
      "name": "Bullet Punch",
@@ -1583,18 +1587,18 @@
   {
    "name": "Excadrill",
    "usage": 7,
-   "sheets": 90,
+   "sheets": 84,
    "items": [
     {
      "name": "Focus Sash",
-     "pct": 97
+     "pct": 94
+    },
+    {
+     "name": "Choice Band",
+     "pct": 2
     },
     {
      "name": "Choice Scarf",
-     "pct": 1
-    },
-    {
-     "name": "Life Orb",
      "pct": 1
     }
    ],
@@ -1607,25 +1611,25 @@
    "natures": [
     {
      "name": "Adamant",
-     "pct": 78
+     "pct": 81
     },
     {
      "name": "Jolly",
-     "pct": 22
+     "pct": 19
     }
    ],
    "moves": [
-    {
-     "name": "High Horsepower",
-     "pct": 100
-    },
     {
      "name": "Iron Head",
      "pct": 100
     },
     {
+     "name": "High Horsepower",
+     "pct": 98
+    },
+    {
      "name": "Protect",
-     "pct": 99
+     "pct": 96
     },
     {
      "name": "Rock Slide",
@@ -1633,22 +1637,26 @@
     },
     {
      "name": "Earthquake",
-     "pct": 6
+     "pct": 8
     },
     {
      "name": "Rock Tomb",
+     "pct": 2
+    },
+    {
+     "name": "Stomping Tantrum",
      "pct": 2
     }
    ]
   },
   {
    "name": "Sylveon",
-   "usage": 6,
-   "sheets": 205,
+   "usage": 7,
+   "sheets": 217,
    "items": [
     {
      "name": "Fairy Feather",
-     "pct": 87
+     "pct": 88
     },
     {
      "name": "Choice Specs",
@@ -1668,7 +1676,7 @@
    "natures": [
     {
      "name": "Modest",
-     "pct": 97
+     "pct": 96
     },
     {
      "name": "Calm",
@@ -1682,27 +1690,27 @@
     },
     {
      "name": "Hyper Beam",
-     "pct": 95
+     "pct": 94
     },
     {
      "name": "Detect",
-     "pct": 86
+     "pct": 87
     },
     {
      "name": "Yawn",
-     "pct": 56
+     "pct": 54
     },
     {
      "name": "Quick Attack",
-     "pct": 39
+     "pct": 40
     },
     {
      "name": "Moonblast",
-     "pct": 11
+     "pct": 12
     },
     {
      "name": "Protect",
-     "pct": 7
+     "pct": 6
     },
     {
      "name": "Calm Mind",
@@ -1713,19 +1721,19 @@
   {
    "name": "Pelipper",
    "usage": 6,
-   "sheets": 124,
+   "sheets": 127,
    "items": [
     {
      "name": "Focus Sash",
-     "pct": 37
-    },
-    {
-     "name": "Damp Rock",
-     "pct": 26
+     "pct": 38
     },
     {
      "name": "Sitrus Berry",
      "pct": 26
+    },
+    {
+     "name": "Damp Rock",
+     "pct": 25
     }
    ],
    "abilities": [
@@ -1737,7 +1745,7 @@
    "natures": [
     {
      "name": "Modest",
-     "pct": 38
+     "pct": 39
     },
     {
      "name": "Bold",
@@ -1755,11 +1763,11 @@
     },
     {
      "name": "Tailwind",
-     "pct": 84
+     "pct": 83
     },
     {
      "name": "Wide Guard",
-     "pct": 74
+     "pct": 75
     },
     {
      "name": "Protect",
@@ -1780,9 +1788,78 @@
    ]
   },
   {
+   "name": "Regieleki",
+   "usage": 6,
+   "sheets": 120,
+   "items": [
+    {
+     "name": "Focus Sash",
+     "pct": 63
+    },
+    {
+     "name": "Magnet",
+     "pct": 17
+    },
+    {
+     "name": "Choice Specs",
+     "pct": 9
+    }
+   ],
+   "abilities": [
+    {
+     "name": "Transistor",
+     "pct": 100
+    }
+   ],
+   "natures": [
+    {
+     "name": "Timid",
+     "pct": 64
+    },
+    {
+     "name": "Modest",
+     "pct": 31
+    }
+   ],
+   "moves": [
+    {
+     "name": "Electroweb",
+     "pct": 93
+    },
+    {
+     "name": "Thunderbolt",
+     "pct": 87
+    },
+    {
+     "name": "Volt Switch",
+     "pct": 83
+    },
+    {
+     "name": "Protect",
+     "pct": 83
+    },
+    {
+     "name": "Thunder Cage",
+     "pct": 8
+    },
+    {
+     "name": "Screech",
+     "pct": 7
+    },
+    {
+     "name": "Round",
+     "pct": 6
+    },
+    {
+     "name": "Rising Voltage",
+     "pct": 5
+    }
+   ]
+  },
+  {
    "name": "Golisopod",
    "usage": 6,
-   "sheets": 99,
+   "sheets": 104,
    "items": [
     {
      "name": "Golisopite",
@@ -1798,11 +1875,11 @@
    "natures": [
     {
      "name": "Adamant",
-     "pct": 83
+     "pct": 84
     },
     {
      "name": "Brave",
-     "pct": 17
+     "pct": 16
     }
    ],
    "moves": [
@@ -1841,90 +1918,21 @@
    ]
   },
   {
-   "name": "Regieleki",
-   "usage": 6,
-   "sheets": 110,
-   "items": [
-    {
-     "name": "Focus Sash",
-     "pct": 61
-    },
-    {
-     "name": "Magnet",
-     "pct": 16
-    },
-    {
-     "name": "Choice Specs",
-     "pct": 10
-    }
-   ],
-   "abilities": [
-    {
-     "name": "Transistor",
-     "pct": 100
-    }
-   ],
-   "natures": [
-    {
-     "name": "Timid",
-     "pct": 63
-    },
-    {
-     "name": "Modest",
-     "pct": 32
-    }
-   ],
-   "moves": [
-    {
-     "name": "Electroweb",
-     "pct": 92
-    },
-    {
-     "name": "Thunderbolt",
-     "pct": 87
-    },
-    {
-     "name": "Volt Switch",
-     "pct": 84
-    },
-    {
-     "name": "Protect",
-     "pct": 81
-    },
-    {
-     "name": "Thunder Cage",
-     "pct": 9
-    },
-    {
-     "name": "Round",
-     "pct": 6
-    },
-    {
-     "name": "Screech",
-     "pct": 5
-    },
-    {
-     "name": "Electro Ball",
-     "pct": 5
-    }
-   ]
-  },
-  {
    "name": "Sinistcha",
    "usage": 6,
-   "sheets": 80,
+   "sheets": 78,
    "items": [
     {
      "name": "Sitrus Berry",
-     "pct": 39
+     "pct": 38
     },
     {
      "name": "Kasib Berry",
-     "pct": 21
+     "pct": 22
     },
     {
      "name": "Rocky Helmet",
-     "pct": 18
+     "pct": 17
     }
    ],
    "abilities": [
@@ -1936,11 +1944,11 @@
    "natures": [
     {
      "name": "Bold",
-     "pct": 75
+     "pct": 72
     },
     {
      "name": "Calm",
-     "pct": 11
+     "pct": 14
     }
    ],
    "moves": [
@@ -1950,23 +1958,23 @@
     },
     {
      "name": "Matcha Gotcha",
-     "pct": 98
+     "pct": 97
     },
     {
      "name": "Protect",
-     "pct": 75
+     "pct": 73
     },
     {
      "name": "Strength Sap",
-     "pct": 56
+     "pct": 51
     },
     {
      "name": "Trick Room",
-     "pct": 33
+     "pct": 37
     },
     {
      "name": "Life Dew",
-     "pct": 24
+     "pct": 26
     },
     {
      "name": "Shadow Ball",
@@ -1980,8 +1988,8 @@
   },
   {
    "name": "Ninetales-Alola",
-   "usage": 6,
-   "sheets": 89,
+   "usage": 5,
+   "sheets": 91,
    "items": [
     {
      "name": "Light Clay",
@@ -1989,7 +1997,7 @@
     },
     {
      "name": "Focus Sash",
-     "pct": 6
+     "pct": 5
     },
     {
      "name": "Never-Melt Ice",
@@ -2005,11 +2013,11 @@
    "natures": [
     {
      "name": "Timid",
-     "pct": 98
+     "pct": 96
     },
     {
      "name": "Modest",
-     "pct": 2
+     "pct": 4
     }
    ],
    "moves": [
@@ -2023,23 +2031,23 @@
     },
     {
      "name": "Freeze-Dry",
-     "pct": 60
+     "pct": 58
     },
     {
      "name": "Protect",
-     "pct": 49
+     "pct": 51
     },
     {
      "name": "Hypnosis",
-     "pct": 44
-    },
-    {
-     "name": "Moonblast",
-     "pct": 24
+     "pct": 43
     },
     {
      "name": "Encore",
-     "pct": 24
+     "pct": 25
+    },
+    {
+     "name": "Moonblast",
+     "pct": 23
     },
     {
      "name": "Disable",
@@ -2049,8 +2057,8 @@
   },
   {
    "name": "Dondozo",
-   "usage": 4,
-   "sheets": 91,
+   "usage": 5,
+   "sheets": 98,
    "items": [
     {
      "name": "Leftovers",
@@ -2058,7 +2066,7 @@
     },
     {
      "name": "Life Orb",
-     "pct": 14
+     "pct": 15
     },
     {
      "name": "Assault Vest",
@@ -2068,11 +2076,11 @@
    "abilities": [
     {
      "name": "Unaware",
-     "pct": 57
+     "pct": 60
     },
     {
      "name": "Oblivious",
-     "pct": 43
+     "pct": 40
     }
    ],
    "natures": [
@@ -2082,7 +2090,7 @@
     },
     {
      "name": "Impish",
-     "pct": 22
+     "pct": 23
     }
    ],
    "moves": [
@@ -2096,15 +2104,15 @@
     },
     {
      "name": "Protect",
-     "pct": 92
+     "pct": 93
     },
     {
      "name": "Body Press",
-     "pct": 55
+     "pct": 54
     },
     {
      "name": "Earthquake",
-     "pct": 42
+     "pct": 43
     },
     {
      "name": "Avalanche",
@@ -2121,86 +2129,17 @@
    ]
   },
   {
-   "name": "Glimmora",
-   "usage": 4,
-   "sheets": 38,
-   "items": [
-    {
-     "name": "Glimmoranite",
-     "pct": 45
-    },
-    {
-     "name": "Focus Sash",
-     "pct": 21
-    },
-    {
-     "name": "Assault Vest",
-     "pct": 21
-    }
-   ],
-   "abilities": [
-    {
-     "name": "Toxic Debris",
-     "pct": 100
-    }
-   ],
-   "natures": [
-    {
-     "name": "Modest",
-     "pct": 68
-    },
-    {
-     "name": "Timid",
-     "pct": 32
-    }
-   ],
-   "moves": [
-    {
-     "name": "Earth Power",
-     "pct": 95
-    },
-    {
-     "name": "Power Gem",
-     "pct": 95
-    },
-    {
-     "name": "Sludge Bomb",
-     "pct": 87
-    },
-    {
-     "name": "Spiky Shield",
-     "pct": 68
-    },
-    {
-     "name": "Mortal Spin",
-     "pct": 26
-    },
-    {
-     "name": "Venoshock",
-     "pct": 8
-    },
-    {
-     "name": "Energy Ball",
-     "pct": 5
-    },
-    {
-     "name": "Mud Shot",
-     "pct": 5
-    }
-   ]
-  },
-  {
    "name": "Dragapult",
    "usage": 4,
-   "sheets": 86,
+   "sheets": 88,
    "items": [
     {
      "name": "Choice Specs",
-     "pct": 71
+     "pct": 73
     },
     {
      "name": "Life Orb",
-     "pct": 15
+     "pct": 14
     },
     {
      "name": "Choice Band",
@@ -2210,11 +2149,11 @@
    "abilities": [
     {
      "name": "Clear Body",
-     "pct": 90
+     "pct": 91
     },
     {
      "name": "Infiltrator",
-     "pct": 10
+     "pct": 9
     }
    ],
    "natures": [
@@ -2224,33 +2163,33 @@
     },
     {
      "name": "Timid",
-     "pct": 12
+     "pct": 11
     }
    ],
    "moves": [
     {
      "name": "Draco Meteor",
-     "pct": 81
+     "pct": 82
     },
     {
      "name": "Shadow Ball",
-     "pct": 81
+     "pct": 82
     },
     {
      "name": "U-turn",
-     "pct": 77
+     "pct": 78
     },
     {
      "name": "Will-O-Wisp",
-     "pct": 66
+     "pct": 67
     },
     {
      "name": "Dragon Darts",
-     "pct": 19
+     "pct": 18
     },
     {
      "name": "Protect",
-     "pct": 15
+     "pct": 14
     },
     {
      "name": "Hex",
@@ -2263,21 +2202,90 @@
    ]
   },
   {
+   "name": "Glimmora",
+   "usage": 4,
+   "sheets": 41,
+   "items": [
+    {
+     "name": "Glimmoranite",
+     "pct": 41
+    },
+    {
+     "name": "Focus Sash",
+     "pct": 24
+    },
+    {
+     "name": "Assault Vest",
+     "pct": 20
+    }
+   ],
+   "abilities": [
+    {
+     "name": "Toxic Debris",
+     "pct": 100
+    }
+   ],
+   "natures": [
+    {
+     "name": "Modest",
+     "pct": 66
+    },
+    {
+     "name": "Timid",
+     "pct": 34
+    }
+   ],
+   "moves": [
+    {
+     "name": "Power Gem",
+     "pct": 95
+    },
+    {
+     "name": "Earth Power",
+     "pct": 95
+    },
+    {
+     "name": "Sludge Bomb",
+     "pct": 88
+    },
+    {
+     "name": "Spiky Shield",
+     "pct": 71
+    },
+    {
+     "name": "Mortal Spin",
+     "pct": 24
+    },
+    {
+     "name": "Venoshock",
+     "pct": 7
+    },
+    {
+     "name": "Energy Ball",
+     "pct": 5
+    },
+    {
+     "name": "Mud Shot",
+     "pct": 5
+    }
+   ]
+  },
+  {
    "name": "Volcarona",
    "usage": 4,
-   "sheets": 78,
+   "sheets": 70,
    "items": [
     {
      "name": "Leftovers",
-     "pct": 59
+     "pct": 60
     },
     {
      "name": "Sitrus Berry",
-     "pct": 15
+     "pct": 17
     },
     {
      "name": "Psychic Seed",
-     "pct": 6
+     "pct": 7
     }
    ],
    "abilities": [
@@ -2289,56 +2297,56 @@
    "natures": [
     {
      "name": "Modest",
-     "pct": 67
+     "pct": 71
     },
     {
-     "name": "Timid",
-     "pct": 13
+     "name": "Calm",
+     "pct": 11
     }
    ],
    "moves": [
     {
-     "name": "Quiver Dance",
-     "pct": 73
-    },
-    {
-     "name": "Struggle Bug",
-     "pct": 72
-    },
-    {
      "name": "Protect",
-     "pct": 71
+     "pct": 76
+    },
+    {
+     "name": "Quiver Dance",
+     "pct": 76
     },
     {
      "name": "Heat Wave",
-     "pct": 71
+     "pct": 76
+    },
+    {
+     "name": "Struggle Bug",
+     "pct": 69
     },
     {
      "name": "Rage Powder",
-     "pct": 36
+     "pct": 31
     },
     {
      "name": "Bug Buzz",
-     "pct": 23
+     "pct": 26
     },
     {
      "name": "Tailwind",
-     "pct": 21
+     "pct": 17
     },
     {
      "name": "Overheat",
-     "pct": 14
+     "pct": 10
     }
    ]
   },
   {
    "name": "Armarouge",
    "usage": 4,
-   "sheets": 65,
+   "sheets": 66,
    "items": [
     {
      "name": "Weakness Policy",
-     "pct": 69
+     "pct": 70
     },
     {
      "name": "Focus Sash",
@@ -2362,11 +2370,11 @@
    "natures": [
     {
      "name": "Modest",
-     "pct": 88
+     "pct": 83
     },
     {
-     "name": "Quiet",
-     "pct": 8
+     "name": "Timid",
+     "pct": 9
     }
    ],
    "moves": [
@@ -2375,20 +2383,20 @@
      "pct": 100
     },
     {
-     "name": "Protect",
-     "pct": 88
-    },
-    {
      "name": "Heat Wave",
      "pct": 83
     },
     {
+     "name": "Protect",
+     "pct": 83
+    },
+    {
      "name": "Stored Power",
-     "pct": 69
+     "pct": 62
     },
     {
      "name": "Armor Cannon",
-     "pct": 31
+     "pct": 33
     },
     {
      "name": "Trick Room",
@@ -2399,15 +2407,88 @@
      "pct": 9
     },
     {
-     "name": "Flamethrower",
-     "pct": 3
+     "name": "Aura Sphere",
+     "pct": 6
+    }
+   ]
+  },
+  {
+   "name": "Tatsugiri",
+   "usage": 3,
+   "sheets": 54,
+   "items": [
+    {
+     "name": "Tatsugirinite",
+     "pct": 74
+    },
+    {
+     "name": "Focus Sash",
+     "pct": 17
+    },
+    {
+     "name": "Choice Scarf",
+     "pct": 6
+    }
+   ],
+   "abilities": [
+    {
+     "name": "Commander",
+     "pct": 83
+    },
+    {
+     "name": "Storm Drain",
+     "pct": 17
+    }
+   ],
+   "natures": [
+    {
+     "name": "Timid",
+     "pct": 52
+    },
+    {
+     "name": "Modest",
+     "pct": 39
+    }
+   ],
+   "moves": [
+    {
+     "name": "Muddy Water",
+     "pct": 89
+    },
+    {
+     "name": "Protect",
+     "pct": 87
+    },
+    {
+     "name": "Draco Meteor",
+     "pct": 76
+    },
+    {
+     "name": "Icy Wind",
+     "pct": 50
+    },
+    {
+     "name": "Dragon Pulse",
+     "pct": 37
+    },
+    {
+     "name": "Nasty Plot",
+     "pct": 31
+    },
+    {
+     "name": "Memento",
+     "pct": 6
+    },
+    {
+     "name": "Endure",
+     "pct": 6
     }
    ]
   },
   {
    "name": "Delphox",
    "usage": 3,
-   "sheets": 65,
+   "sheets": 61,
    "items": [
     {
      "name": "Delphoxite",
@@ -2449,15 +2530,15 @@
     },
     {
      "name": "Nasty Plot",
-     "pct": 97
+     "pct": 93
     },
     {
      "name": "Psychic",
-     "pct": 88
+     "pct": 87
     },
     {
      "name": "Psyshock",
-     "pct": 9
+     "pct": 10
     },
     {
      "name": "Fire Blast",
@@ -2474,82 +2555,70 @@
    ]
   },
   {
-   "name": "Tatsugiri",
+   "name": "Gengar",
    "usage": 3,
-   "sheets": 50,
+   "sheets": 47,
    "items": [
     {
-     "name": "Tatsugirinite",
-     "pct": 72
-    },
-    {
-     "name": "Focus Sash",
-     "pct": 18
-    },
-    {
-     "name": "Choice Scarf",
-     "pct": 6
+     "name": "Gengarite",
+     "pct": 100
     }
    ],
    "abilities": [
     {
-     "name": "Commander",
-     "pct": 82
-    },
-    {
-     "name": "Storm Drain",
-     "pct": 18
+     "name": "Cursed Body",
+     "pct": 100
     }
    ],
    "natures": [
     {
      "name": "Timid",
-     "pct": 52
+     "pct": 79
     },
     {
      "name": "Modest",
-     "pct": 38
+     "pct": 17
     }
    ],
    "moves": [
     {
-     "name": "Muddy Water",
-     "pct": 88
+     "name": "Shadow Ball",
+     "pct": 100
     },
     {
      "name": "Protect",
-     "pct": 86
+     "pct": 100
     },
     {
-     "name": "Draco Meteor",
+     "name": "Sludge Bomb",
+     "pct": 96
+    },
+    {
+     "name": "Perish Song",
      "pct": 74
     },
     {
+     "name": "Disable",
+     "pct": 15
+    },
+    {
+     "name": "Hypnosis",
+     "pct": 6
+    },
+    {
+     "name": "Focus Blast",
+     "pct": 4
+    },
+    {
      "name": "Icy Wind",
-     "pct": 54
-    },
-    {
-     "name": "Dragon Pulse",
-     "pct": 36
-    },
-    {
-     "name": "Nasty Plot",
-     "pct": 30
-    },
-    {
-     "name": "Memento",
-     "pct": 6
-    },
-    {
-     "name": "Endure",
-     "pct": 6
+     "pct": 4
     }
    ]
   },
   {
    "name": "Arcanine-Hisui",
    "usage": 3,
-   "sheets": 60,
+   "sheets": 66,
    "items": [
     {
      "name": "Focus Sash",
@@ -2557,7 +2626,7 @@
     },
     {
      "name": "Assault Vest",
-     "pct": 7
+     "pct": 6
     },
     {
      "name": "Choice Band",
@@ -2603,145 +2672,72 @@
     },
     {
      "name": "Iron Head",
-     "pct": 7
+     "pct": 6
     },
     {
      "name": "Rock Slide",
-     "pct": 7
+     "pct": 6
     }
    ]
   },
   {
-   "name": "Gengar",
+   "name": "Grimmsnarl",
    "usage": 3,
-   "sheets": 43,
+   "sheets": 66,
    "items": [
     {
-     "name": "Gengarite",
+     "name": "Light Clay",
      "pct": 100
     }
    ],
    "abilities": [
     {
-     "name": "Cursed Body",
+     "name": "Prankster",
      "pct": 100
     }
    ],
    "natures": [
     {
-     "name": "Timid",
-     "pct": 79
+     "name": "Sassy",
+     "pct": 45
     },
     {
-     "name": "Modest",
-     "pct": 19
-    }
-   ],
-   "moves": [
-    {
-     "name": "Shadow Ball",
-     "pct": 100
-    },
-    {
-     "name": "Protect",
-     "pct": 100
-    },
-    {
-     "name": "Sludge Bomb",
-     "pct": 98
-    },
-    {
-     "name": "Perish Song",
-     "pct": 72
-    },
-    {
-     "name": "Disable",
-     "pct": 14
-    },
-    {
-     "name": "Hypnosis",
-     "pct": 7
-    },
-    {
-     "name": "Focus Blast",
-     "pct": 5
-    },
-    {
-     "name": "Icy Wind",
-     "pct": 5
-    }
-   ]
-  },
-  {
-   "name": "Dragonite",
-   "usage": 3,
-   "sheets": 36,
-   "items": [
-    {
-     "name": "Dragoninite",
-     "pct": 56
-    },
-    {
-     "name": "Assault Vest",
-     "pct": 25
-    },
-    {
-     "name": "Choice Band",
-     "pct": 11
-    }
-   ],
-   "abilities": [
-    {
-     "name": "Inner Focus",
-     "pct": 81
-    },
-    {
-     "name": "Multiscale",
-     "pct": 19
-    }
-   ],
-   "natures": [
-    {
-     "name": "Modest",
-     "pct": 47
-    },
-    {
-     "name": "Adamant",
-     "pct": 28
-    }
-   ],
-   "moves": [
-    {
-     "name": "Protect",
-     "pct": 61
-    },
-    {
-     "name": "Dragon Pulse",
+     "name": "Careful",
      "pct": 44
+    }
+   ],
+   "moves": [
+    {
+     "name": "Light Screen",
+     "pct": 100
     },
     {
-     "name": "Tailwind",
-     "pct": 36
+     "name": "Reflect",
+     "pct": 95
     },
     {
-     "name": "Hurricane",
-     "pct": 28
+     "name": "Parting Shot",
+     "pct": 94
     },
     {
-     "name": "Dragon Claw",
-     "pct": 28
+     "name": "Spirit Break",
+     "pct": 89
     },
     {
-     "name": "Air Slash",
-     "pct": 25
+     "name": "Throat Chop",
+     "pct": 8
     },
     {
-     "name": "Extreme Speed",
-     "pct": 25
+     "name": "Fake Out",
+     "pct": 6
     },
     {
-     "name": "Stomping Tantrum",
-     "pct": 25
+     "name": "Scary Face",
+     "pct": 5
+    },
+    {
+     "name": "Swagger",
+     "pct": 2
     }
    ]
   }

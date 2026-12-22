@@ -1,0 +1,75 @@
+import { describe, expect, it } from 'vitest'
+import { field } from './field'
+import * as sim from './sim'
+import { parseTeam } from './team'
+
+const { playGame, playable } = sim
+
+const STRONG = parseTeam(`Sneasler @ White Herb
+Ability: Unburden
+EVs: 32 Atk / 32 Spe
+Jolly Nature
+- Close Combat
+- Dire Claw
+- Fake Out
+- Protect
+
+Incineroar @ Sitrus Berry
+Ability: Intimidate
+EVs: 32 HP / 32 SpD
+Careful Nature
+- Fake Out
+- Flare Blitz
+- Darkest Lariat
+
+Garchomp @ Choice Scarf
+Ability: Rough Skin
+EVs: 32 Atk / 32 Spe
+Jolly Nature
+- Stomping Tantrum
+- Dragon Claw
+- Rock Slide
+
+Basculegion @ Focus Sash
+Ability: Adaptability
+EVs: 32 Atk / 32 Spe
+Adamant Nature
+- Wave Crash
+- Aqua Jet
+- Last Respects
+- Protect`).members
+
+// The same Pokémon with no stat points and only their weakest attack.
+const WEAK = STRONG.map(m => ({ ...m, item: '', sp: { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 }, moves: ['Fake Out'] }))
+
+describe('playGame', () => {
+  it('is repeatable for a seed', () => {
+    const results = [1, 2, 3, 4, 5].map(seed => playGame(STRONG, STRONG, seed))
+    expect([1, 2, 3, 4, 5].map(seed => playGame(STRONG, STRONG, seed))).toEqual(results)
+    expect(results.every(r => r === 0 || r === 1 || r === 0.5)).toBe(true)
+  })
+
+  it('is fair to both seats in a mirror match', () => {
+    let wins = 0
+    for (let seed = 0; seed < 200; seed++) wins += playGame(STRONG, STRONG, seed)
+    expect(wins / 200).toBeGreaterThan(0.38)
+    expect(wins / 200).toBeLessThan(0.62)
+  }, 60_000)
+
+  it('makes the stronger team win', () => {
+    let wins = 0
+    for (let seed = 0; seed < 40; seed++) wins += playGame(STRONG, WEAK, seed)
+    expect(wins).toBeGreaterThanOrEqual(38)
+  }, 60_000)
+
+  it('gives the simulator only choices it accepts, across the common teams', () => {
+    for (let i = 0; i < field.length; i++) playGame(field[i]!.members, field[(i + 7) % field.length]!.members, i)
+    expect(sim.refused).toEqual([])
+  }, 60_000)
+
+  it('needs a move on every member', () => {
+    expect(playable(STRONG)).toBe(true)
+    expect(playable([{ ...STRONG[0]!, moves: [] }])).toBe(false)
+    expect(playable([])).toBe(false)
+  })
+})

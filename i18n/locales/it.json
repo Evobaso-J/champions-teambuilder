@@ -36,8 +36,21 @@
     "done": "Fatto",
     "legality": "L'app non controlla se il Pokémon può imparare le mosse scelte."
   },
-  "stat": { "hp": "PS", "atk": "Att", "def": "Dif", "spa": "AttSp", "spd": "DifSp", "spe": "Vel" },
-  "tabs": { "threats": "Minacce", "types": "Tipi", "roles": "Ruoli", "speed": "Velocità" },
+  "stat": {
+    "hp": "PS",
+    "atk": "Att",
+    "def": "Dif",
+    "spa": "AttSp",
+    "spd": "DifSp",
+    "spe": "Vel"
+  },
+  "tabs": {
+    "threats": "Minacce",
+    "winrate": "Win rate",
+    "types": "Tipi",
+    "roles": "Ruoli",
+    "speed": "Velocità"
+  },
   "threats": {
     "intro": "I {n} Pokémon più usati. Ogni minaccia usa strumento, abilità e natura più comuni. I punti statistica degli avversari non sono pubblici, quindi vale il caso peggiore per te.",
     "usage": "nel {pct}% dei team",
@@ -85,5 +98,20 @@
     "unavailable": "I consigli non sono ancora configurati su questo sito.",
     "failed": "Richiesta non riuscita. Riprova tra poco.",
     "disclaimer": "I consigli possono contenere errori: verifica mosse e strumenti nel gioco."
+  },
+  "winrate": {
+    "intro": "Il tuo team gioca partite simulate contro i {teams} team più comuni del formato. Gli avversari più usati capitano più spesso. Si gioca in questo browser.",
+    "needMoves": "Dai almeno una mossa a ogni Pokémon per simulare.",
+    "quick": "200 partite",
+    "precise": "1000 partite",
+    "stop": "Ferma",
+    "progress": "{games} partite su {total}",
+    "average": "Media dei team comuni",
+    "target": "Media meno 3 punti",
+    "top": "Migliore dei comuni",
+    "matchups": "Contro ogni team, dal peggiore",
+    "of": "su {games}",
+    "caveat": "Le simulazioni non concordano con i risultati reali dei team comuni: accordo {agreement} (1 = stesso ordine, 0 = nessun legame). Il bot che gioca entrambi i team è semplice: attacca dove fa più danno, usa Fake Out, Protect, Trick Room e Tailwind, non cambia mai Pokémon di sua scelta. I punti statistica degli avversari sono stimati.",
+    "experimental": "Sperimentale: non usarlo ancora per decidere"
   }
 }

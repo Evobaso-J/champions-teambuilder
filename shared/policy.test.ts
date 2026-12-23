@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { features, moveOptions, pairFeatures, readDecisions } from './policy'
+import { features, moveOptions, pairFeatures, readDecisions, switchFeatures } from './policy'
 import type { Active, Position, Team } from './policy'
 import { emptySp } from './dex'
 
@@ -44,6 +44,40 @@ describe('readDecisions', () => {
   it('skips a game without sheets or a winner', () => {
     expect(readDecisions(LOG.slice(0, -1))).toBeUndefined()
     expect(readDecisions(LOG.filter(l => !l.startsWith('|showteam|p2')))).toBeUndefined()
+  })
+})
+
+// Cat leaves of its own accord, Whim goes with U-turn, Lax is replaced after fainting.
+const SWITCHES = `|player|p1|Ann|1|
+|player|p2|Bob|2|
+|showteam|p1|Garchomp||LifeOrb|RoughSkin|DragonClaw,Protect|Jolly|]Whimsicott||FocusSash|Prankster|UTurn,Protect|Timid|]Gengar||FocusSash|CursedBody|ShadowBall,Protect|Timid|
+|showteam|p2|Incineroar||SitrusBerry|Intimidate|FakeOut,Protect|Careful|]Snorlax||Leftovers|ThickFat|BodySlam,Protect|Careful|]Gengar||FocusSash|CursedBody|ShadowBall,Protect|Timid|]Pikachu||LightBall|Static|Protect|Timid|
+|switch|p1a: Chomp|Garchomp, L50|100/100
+|switch|p1b: Whim|Whimsicott, L50|100/100
+|switch|p2a: Cat|Incineroar, L50|100/100
+|switch|p2b: Lax|Snorlax, L50|100/100
+|turn|1
+|switch|p2a: Boo|Gengar, L50|100/100
+|move|p1b: Whim|U-turn|p2b: Lax
+|switch|p1b: Spook|Gengar, L50|100/100|[from] U-turn
+|move|p1a: Chomp|Dragon Claw|p2b: Lax
+|faint|p2b: Lax
+|switch|p2b: Cat|Incineroar, L50|100/100
+|turn|2
+|win|Ann`.split('\n')
+
+describe('readDecisions with switches', () => {
+  it('counts only a voluntary switch as a choice to switch', () => {
+    const { decisions, switches } = readDecisions(SWITCHES, {}, true)!
+    const picks = decisions.map((d) => {
+      const { move, switchTo } = d.options[d.picked]!
+      return [d.actor.species, switchTo ? `to ${switchTo.species}` : move]
+    })
+    expect(picks).toEqual([['Incineroar', 'to Gengar'], ['Whimsicott', 'U-turn'], ['Garchomp', 'Dragon Claw']])
+    expect(switches).toEqual({ 'voluntary': 1, 'by a move': 1, 'replacement after a faint': 1 })
+    // Brought: Gengar, seen later. Pikachu never shows.
+    expect(decisions[0]!.options.flatMap(o => o.switchTo?.species ?? [])).toEqual(['Gengar'])
+    expect(readDecisions(SWITCHES)!.decisions.flatMap(d => d.options.filter(o => o.switchTo))).toEqual([])
   })
 })
 
@@ -122,5 +156,23 @@ describe('pairFeatures', () => {
     expect(together(position, ['Protect'], ['Protect'])).toEqual(['bothProtect'])
     expect(together(position, ['Protect'], ['Earthquake'])).toEqual(['protectAndHit'])
     expect(together(position, ['Fake Out'], ['Earthquake'])).toEqual(['spreadIntoPartner'])
+  })
+})
+
+describe('switchFeatures', () => {
+  it('rates leaving a threatened, weakened Pokémon for a safer one', () => {
+    const position = at(
+      team(mon('Garchomp', ['Dragon Claw'], { hp: 0.1, boosts: { atk: -1 }, firstTurn: true })),
+      team(mon('Sylveon', ['Moonblast'])),
+    )
+    const option = { move: '', switchTo: mon('Corviknight', ['Iron Head']) }
+    const got = switchFeatures(position, position.own.active[0]!, option, { '': 0.09 })
+    expect(got).toEqual({
+      switch: 1, switchHabit: expect.closeTo(Math.log(0.1)), switchThreatened: 1, switchNoDamage: 1,
+      switchInSafer: expect.any(Number), switchInThreat: expect.any(Number), switchDropped: 1, switchFirstTurn: 1,
+    })
+    expect(got.switchInSafer).toBeGreaterThan(0)
+    expect(got.switchInThreat).toBeGreaterThan(0)
+    expect(Object.values(switchFeatures(position, position.own.active[0]!, { move: 'Dragon Claw' }, {}))).toEqual(Array(8).fill(0))
   })
 })

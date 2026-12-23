@@ -32,7 +32,8 @@ export interface Team {
 }
 /** A position seen by the side about to choose. Weather and terrain are the simulator's ids, '' for none. */
 export interface Position { own: Team, foe: Team, weather: string, terrain: string, trickRoom: boolean }
-export interface Option { move: string, target?: Active }
+/** A move at a target, or a switch: `move` is then ''. */
+export interface Option { move: string, target?: Active, switchTo?: Active }
 export interface Decision { position: Position, seat: Seat, actor: Active, options: Option[], picked: number }
 
 /** Each move at each living foe it can be aimed at, once otherwise. A healing status move goes to the partner. */
@@ -46,11 +47,23 @@ export function moveOptions(position: Position, actor: Active): Option[] {
   })
 }
 
+/** The Pokémon of a side that could come in: brought to the game, not fainted, not on the field. */
+// shortcut: the brought four are known only in hindsight (those the replay ever shows), a live battle knows its bench.
+// shortcut: Regenerator and Natural Cure show only on the next switch-in, and trapping is ignored, add them if the bot switches with this.
+function reserve(brought: Set<Member>, revealed: Set<Member | undefined>, team: Team): Option[] {
+  const unseen = [...brought].filter(m => !revealed.has(m)).map((m): Active => (
+    { ...m, nick: m.species, slot: '', base: m.species, hp: 1, status: '', boosts: {}, firstTurn: true, stalled: false }
+  ))
+  return [...team.bench, ...unseen].map(switchTo => ({ move: '', switchTo }))
+}
+
 /**
  * Every move choice a replay shows, and why the others were left out. Undefined without both team sheets
  * or a winner. A redirected move names the Pokémon it hit, not the one chosen.
+ * With `switching`, switches are options too and a voluntary switch is a decision: `switches` counts
+ * every switch after the leads by kind, `fielded` names who was on the field, once per turn.
  */
-export function readDecisions(log: string[], spreads: Record<string, Spread> = {}): { decisions: Decision[], skipped: Record<string, number> } | undefined {
+export function readDecisions(log: string[], spreads: Record<string, Spread> = {}, switching = false) {
   const sheet = (seat: Seat) => log.find(l => l.startsWith(`|showteam|${seat}|`))?.split('|').slice(3).join('|')
   const [one, two] = [sheet('p1'), sheet('p2')]
   if (!one || !two) return
@@ -63,19 +76,34 @@ export function readDecisions(log: string[], spreads: Record<string, Spread> = {
   const pending = new Map<string, Omit<Decision, 'picked'>>()
   const acted = new Set<string>()
   const stalledOn = new Map<string, number>()
+  const switches: Record<string, number> = {}
+  const fielded: string[] = []
+  const ejected = new Set<string>()
+  let moving = false
   const items = new Map<string, string>()
   const mega = new Set<Seat>()
   let weather = ''
   let terrain = ''
   let turn = 0
 
+  // Species clause: one of each, whatever the forme.
+  const memberOf = (seat: Seat, species: string) =>
+    teams[seat].find(m => m.species === species || battleForme(m.species, m.item) === species)
+    ?? teams[seat].find(m => m.species.split('-')[0] === species.split('-')[0])
+  const brought: Record<Seat, Set<Member>> = { p1: new Set(), p2: new Set() }
+  for (const line of log) {
+    const [, cmd, a = '', b = ''] = line.split('|')
+    if (cmd !== 'switch' && cmd !== 'drag' && cmd !== 'replace') continue
+    const seat = a.slice(0, 2) as Seat
+    const member = memberOf(seat, b.split(',')[0]!)
+    if (member) brought[seat].add(member)
+  }
+
   const team = (seat: Seat, side: Side): Team => {
     const slots = new Map(Object.entries(side.slots).map(([slot, nick]) => [nick, slot]))
     const out: Team = { active: [], bench: [], conditions: new Set(side.conditions), megaUsed: mega.has(seat) }
     for (const [nick, mon] of side.mons) {
-      // Species clause: one of each, whatever the forme.
-      const member = teams[seat].find(m => m.species === mon.species || battleForme(m.species, m.item) === mon.species)
-        ?? teams[seat].find(m => m.species.split('-')[0] === mon.species.split('-')[0])
+      const member = memberOf(seat, mon.species)
       if (mon.fainted || !member) continue
       const key = `${seat}:${nick}`
       const forme = dex.species.get(mon.species)
@@ -100,6 +128,28 @@ export function readDecisions(log: string[], spreads: Record<string, Spread> = {
   const drop = (key: string, reason: string) => {
     if (pending.delete(key)) skip(reason)
   }
+  /** A switch line: the choice of the Pokémon leaving, unless something made it leave. */
+  const leave = (seat: Seat, side: Side, parts: string[]) => {
+    const [, cmd, a = '', b = ''] = parts
+    const nick = side.slots[a[2]!]!
+    const key = `${seat}:${nick}`
+    const open = pending.get(key)
+    const count = (kind: string) => (switches[kind] = (switches[kind] ?? 0) + 1)
+    if (cmd === 'drag') count('dragged in')
+    else if (parts.some(p => p.startsWith('[from]'))) count('by a move')
+    else if (side.mons.get(nick)?.fainted) count('replacement after a faint')
+    // Voluntary switches all come before the first move: later ones are Eject Button and the like.
+    else if (!open || moving || ejected.has(key)) count('forced by an item or ability')
+    else {
+      count('voluntary')
+      pending.delete(key)
+      const to = memberOf(seat, b.split(',')[0]!)?.species
+      const picked = open.options.findIndex(o => o.switchTo?.base === to)
+      if (picked < 0) return skip('switch target not an option')
+      decisions.push({ ...open, picked })
+    }
+    drop(key, 'forced out first')
+  }
   const close = () => {
     for (const key of pending.keys()) drop(key, 'no move line')
   }
@@ -111,10 +161,17 @@ export function readDecisions(log: string[], spreads: Record<string, Spread> = {
     if (cmd === 'turn') {
       close()
       turn = Number(a)
+      moving = false
+      ejected.clear()
       const both = { p1: team('p1', sides.p1), p2: team('p2', sides.p2) }
       for (const [own, foe] of [['p1', 'p2'], ['p2', 'p1']] as const) {
         const position: Position = { own: both[own], foe: both[foe], weather, terrain, trickRoom }
-        for (const actor of position.own.active) pending.set(`${own}:${actor.nick}`, { position, seat: own, actor, options: moveOptions(position, actor) })
+        const revealed = new Set([...sides[own].mons.values()].map(m => memberOf(own, m.species)))
+        const incoming = switching ? reserve(brought[own], revealed, both[own]) : []
+        for (const actor of position.own.active) {
+          fielded.push(actor.base)
+          pending.set(`${own}:${actor.nick}`, { position, seat: own, actor, options: [...moveOptions(position, actor), ...incoming] })
+        }
       }
     }
     else if (cmd === '-weather') {
@@ -125,8 +182,8 @@ export function readDecisions(log: string[], spreads: Record<string, Spread> = {
       if (id in TERRAIN) terrain = cmd === '-fieldstart' ? id : ''
     }
     else if (cmd === 'switch' || cmd === 'drag') {
-      const left = `${seat}:${sides[seat].slots[a[2]!]}`
-      drop(left, 'switched out')
+      if (!switching) drop(`${seat}:${sides[seat].slots[a[2]!]}`, 'switched out')
+      else if (turn) leave(seat, sides[seat], parts)
       acted.delete(key)
       stalledOn.delete(key)
     }
@@ -137,16 +194,19 @@ export function readDecisions(log: string[], spreads: Record<string, Spread> = {
       items.set(key, gen.items.get(toID(b))?.name ?? b)
     }
     else if (cmd === '-enditem') {
+      if (b.startsWith('Eject')) ejected.add(key)
       items.set(key, '')
     }
     else if (cmd === 'faint') {
       drop(key, 'fainted first')
     }
     else if (cmd === 'cant') {
+      moving = true
       acted.add(key)
       drop(key, 'cant')
     }
     else if (cmd === 'move') {
+      moving = true
       const chosen = !parts.some(p => p.startsWith('[from]'))
       if (chosen) {
         acted.add(key)
@@ -165,7 +225,7 @@ export function readDecisions(log: string[], spreads: Record<string, Spread> = {
     }
   })
   close()
-  return winner && { decisions, skipped }
+  return winner ? { decisions, skipped, switches, fielded } : undefined
 }
 
 /** The forme a Pokémon fights in this turn: its Mega while its side can still Mega Evolve. */
@@ -302,3 +362,28 @@ export function pairFeatures(a: Half, b: Half) {
 }
 interface PairSide { damaging: boolean, aim: string | undefined, ko: boolean, fakeOut: boolean, sets: boolean, stall: boolean, hitsPartner: boolean }
 export type PairFeature = keyof ReturnType<typeof pairFeatures>
+
+/** The strongest hit `attacker` has into `defender`, as a fraction of its full HP. */
+const bestDamage = (position: Position, attacker: [Active, Team], defender: [Active, Team]) =>
+  Math.max(0, ...attacker[0].moves.filter(m => dex.moves.get(m).category !== 'Status').map(m => damage(position, attacker, defender, m)))
+
+/** What a switch option adds to `features`; all 0 for a move. `rates` is how often each species switches out, '' all of them. */
+export function switchFeatures(position: Position, actor: Active, { switchTo }: Option, rates: Record<string, number>) {
+  if (!switchTo) return { switch: 0, switchHabit: 0, switchThreatened: 0, switchNoDamage: 0, switchInSafer: 0, switchInThreat: 0, switchDropped: 0, switchFirstTurn: 0 }
+  const { own, foe } = position
+  const threat = (mon: Active) => Math.max(0, ...foe.active.map(f => bestDamage(position, [f, foe], [mon, own])))
+  const threatened = threat(actor)
+  return {
+    switch: 1,
+    switchHabit: Math.log((rates[actor.base] ?? rates[''] ?? 0.1) + 0.01),
+    switchThreatened: Number(foe.active.length > 0 && threatened >= actor.hp),
+    switchNoDamage: Number(foe.active.every(f => bestDamage(position, [actor, own], [f, foe]) < 0.15 * f.hp)),
+    switchInSafer: Math.max(-1, Math.min(1, threatened - threat(switchTo))),
+    switchInThreat: Math.min(1, Math.max(0, ...foe.active.map(f => bestDamage(position, [switchTo, own], [f, foe])))),
+    switchDropped: Number(actor.moves.some((m) => {
+      const { category } = dex.moves.get(m)
+      return category !== 'Status' && (actor.boosts[category === 'Physical' ? 'atk' : 'spa'] ?? 0) < 0
+    })),
+    switchFirstTurn: Number(actor.firstTurn),
+  }
+}

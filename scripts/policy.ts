@@ -4,7 +4,7 @@
 // fits the two choices of a side together and compares that with picking each alone.
 // With --series it compares it with a model that also knows the earlier games of the series.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { features, habitKey, pairFeatures, readDecisions } from '../shared/policy'
+import { features, habitKey, pairFeatures, readDecisions, switchFeatures } from '../shared/policy'
 import type { Decision, Habits, PairFeature, PolicyFeature } from '../shared/policy'
 import { groupSeries, histories, seriesFeatures } from '../shared/series'
 import type { History } from '../shared/series'
@@ -100,6 +100,18 @@ function standardErrors(w: number[], games: Choice[][]) {
 const spreadsFile = new URL('../.replays/spreads.json', import.meta.url)
 const spreads: Record<string, Spread> = existsSync(spreadsFile) ? JSON.parse(readFileSync(spreadsFile, 'utf8')) : {}
 
+const percent = (x: number) => `${(100 * x).toFixed(1)}%`
+/** Tied best options share the hit. */
+function hit(p: number[], picked: number) {
+  const top = Math.max(...p)
+  return p[picked] === top ? 1 / p.filter(v => v === top).length : 0
+}
+
+if (process.argv.includes('--switch')) {
+  switchReport()
+  process.exit()
+}
+
 const series = process.argv.includes('--series')
 const replays = readReplays('gen9championsvgc2026regmdbo3')
 const { placed, unplaced } = groupSeries(series ? replays : [])
@@ -140,12 +152,6 @@ console.log(`choices left out: ${Object.entries(skipped).map(([reason, n]) => `$
 console.log(`train: ${trained.length} games, ${train.length} decisions`)
 console.log(`held out: ${sampled.length - trained.length} games, ${test.length} decisions, ${(test.reduce((sum, s) => sum + s.x.length, 0) / test.length).toFixed(2)} options on average`)
 
-const percent = (x: number) => `${(100 * x).toFixed(1)}%`
-/** Tied best options share the hit. */
-function hit(p: number[], picked: number) {
-  const top = Math.max(...p)
-  return p[picked] === top ? 1 / p.filter(v => v === top).length : 0
-}
 function judge(label: string, w: number[], samples: Sample[]) {
   let right = 0
   let loss = 0
@@ -314,3 +320,101 @@ const saving = process.argv.includes('--save')
 const pair = saving || process.argv.includes('--pair') ? pairModel() : undefined
 
 save(saving ? 'shared/policy.json' : pair ? '.replays/policy-pair.json' : '.replays/policy.json', w, pair)
+
+/** How often each species switched out of its turns on the field, and all of them under ''. */
+function switchRates(fielded: string[], decisions: Decision[]): Record<string, number> {
+  const chances: Record<string, number> = {}
+  const picks: Record<string, number> = {}
+  for (const species of fielded) {
+    for (const key of [species, '']) chances[key] = (chances[key] ?? 0) + 1
+  }
+  for (const { actor, options, picked } of decisions) {
+    if (!options[picked]!.switchTo) continue
+    for (const key of [actor.base, '']) picks[key] = (picks[key] ?? 0) + 1
+  }
+  return Object.fromEntries(Object.entries(chances).filter(([, n]) => n >= MIN_CHANCES).map(([key, n]) => [key, (picks[key] ?? 0) / n]))
+}
+
+/** `--switch`: the same model with switching out among the options, written to .replays/policy-switch.json. */
+function switchReport() {
+  const skipped: Record<string, number> = {}
+  const switches: Record<string, number> = {}
+  const add = (to: Record<string, number>, from: Record<string, number>) => {
+    for (const [reason, n] of Object.entries(from)) to[reason] = (to[reason] ?? 0) + n
+  }
+  const games = readReplays('gen9championsvgc2026regmdbo3').flatMap(({ players, log }) => {
+    const game = readDecisions(log, spreads, true)
+    if (!game) return []
+    add(skipped, game.skipped)
+    add(switches, game.switches)
+    return [{ test: heldOut(players), ...game }]
+  })
+  const training = games.filter(g => !g.test)
+  const moved = (d: Decision) => !d.options[d.picked]!.switchTo
+  // Move pick rates are over the turns it moved, as without switches.
+  const habits = habitRates(training.flatMap(g => g.decisions.filter(moved)))
+  const rates = switchRates(training.flatMap(g => g.fielded), training.flatMap(g => g.decisions))
+  let names: string[] = []
+  const sampled = games.map(({ test, decisions }) => ({
+    test,
+    samples: decisions.map((decision): Sample => {
+      const { position, actor, options, picked } = decision
+      const moves = options.map(o => (o.switchTo ? undefined : features(position, actor, o, habits)))
+      const zero = Object.fromEntries(Object.keys(moves[0]!).map(k => [k, 0]))
+      const rows = options.map((o, i) => ({ ...(moves[i] ?? zero), ...switchFeatures(position, actor, o, rates) }))
+      names = Object.keys(rows[0]!)
+      return { x: rows.map(r => Object.values(r)), picked, decision }
+    }),
+  }))
+  const trained = sampled.filter(g => !g.test).map(g => g.samples)
+  const train = trained.flat()
+  const test = sampled.filter(g => g.test).flatMap(g => g.samples)
+  const realSwitches = test.filter(s => !moved(s.decision))
+
+  const list = (counts: Record<string, number>) => Object.entries(counts).map(([reason, n]) => `${reason} ${n}`).join(', ')
+  console.log(`switches after the leads: ${list(switches)}`)
+  console.log(`choices left out: ${list(skipped)}`)
+  console.log(`train: ${trained.length} games, ${train.length} decisions, of which ${train.filter(s => !moved(s.decision)).length} switches`)
+  console.log(`held out: ${sampled.length - trained.length} games, ${test.length} decisions, of which ${realSwitches.length} switches, ${(test.reduce((sum, s) => sum + s.x.length, 0) / test.length).toFixed(2)} options on average`)
+
+  const judge = (label: string, w: number[], samples: Sample[]) => {
+    let right = 0
+    let loss = 0
+    for (const { x, picked } of samples) {
+      const p = probabilities(w, x)
+      right += hit(p, picked) / samples.length
+      loss -= Math.log(p[picked]!) / samples.length
+    }
+    console.log(`${label}: top-1 ${percent(right)}, log loss ${loss.toFixed(4)}`)
+  }
+  const model = (label: string, used: string[]) => {
+    const only = (s: Sample): Sample => ({ ...s, x: s.x.map(row => used.map(k => row[names.indexOf(k)]!)) })
+    const { w, iterations } = fit(train.map(only))
+    judge(`${label} (${iterations} iterations)`, w, test.map(only))
+    return w
+  }
+  judge('(a) uniform', names.map(() => 0), test)
+  model('(b) move model + switch + switchHabit', names.filter(k => !k.startsWith('switch') || k === 'switch' || k === 'switchHabit'))
+  const w = model('(c) everything', names)
+
+  // A switch is predicted when the likeliest option is one, whoever comes in.
+  const predicted = (s: Sample) => {
+    const p = probabilities(w, s.x)
+    return !!s.decision.options[p.indexOf(Math.max(...p))]!.switchTo
+  }
+  const called = test.filter(predicted)
+  const caught = realSwitches.filter(predicted).length
+  console.log(`(c) switch recall ${percent(caught / realSwitches.length)} (${caught} of ${realSwitches.length}), precision ${percent(caught / called.length)} (${caught} of ${called.length})`)
+  judge(`(c) move decisions, ${test.length - realSwitches.length}`, w, test.filter(s => moved(s.decision)))
+  judge(`(c) switch decisions, ${realSwitches.length}`, w, realSwitches)
+
+  const errors = standardErrors(w, trained)
+  const options = train.flatMap(s => s.x)
+  console.table(Object.fromEntries(names.map((name, i) => [name, {
+    'weight': Math.round(w[i]! * 1000) / 1000,
+    '± se': Math.round(errors[i]! * 1000) / 1000,
+    'options': percent(options.filter(row => row[i] !== 0).length / options.length),
+  }])))
+  writeFileSync(new URL('../.replays/policy-switch.json', import.meta.url), JSON.stringify({ weights: Object.fromEntries(names.map((name, i) => [name, w[i]])), habits, switchHabits: rates }) + '\n')
+  console.log('wrote .replays/policy-switch.json')
+}

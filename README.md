@@ -90,6 +90,8 @@ whatever order the workers finish in.
   and compares the two on held-out games (`.replays/policy-series.json`; the bot does not use it).
   When both Pokémon of a side pick by the model they pick as a pair (doubling into one foe, Fake Out
   to cover set-up...); `pnpm policy --pair` compares that with two separate picks on held-out turns.
+  `pnpm policy --switch` also learns when players switch out, as an experiment the bot does not use:
+  it writes `.replays/policy-switch.json`.
 - `pnpm bring` learns from the cached games which four of six a player brings and which two lead, given both
   team sheets, and reports on held-out games how often it guesses them. The bot does not use it yet.
 - `shared/baseline.json` holds each top team's win rate against the others with this bot.

@@ -2,7 +2,7 @@
 import { field } from '~~/shared/field'
 import { playGame } from '~~/shared/sim'
 import type { Member } from '~~/shared/dex'
-import type { Job } from '~~/app/composables/useSimulation'
+import type { Job } from '~~/shared/field'
 
 addEventListener('message', (event: MessageEvent<{ job: Job, team: Member[] }>) => {
   const { job, team } = event.data

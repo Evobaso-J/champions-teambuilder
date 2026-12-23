@@ -1,4 +1,5 @@
-import { field, mulberry32, pickOpponent } from '~~/shared/field'
+import { field, schedule } from '~~/shared/field'
+import type { Job } from '~~/shared/field'
 import type { Member } from '~~/shared/dex'
 import workerUrl from '../workers/sim.worker.ts?worker&url'
 
@@ -16,8 +17,6 @@ interface Simulation {
 }
 
 export interface Replay { game: number, won: boolean, tied?: boolean, seat: 'p1' | 'p2', log: string[] }
-/** One game to play: which opponent, with which luck, from which seat. */
-export interface Job { game: number, opponent: number, seed: number, swap: boolean }
 /** Games run on this many threads at most: more starves the page on big machines and gains little. */
 const MAX_WORKERS = 8
 
@@ -80,13 +79,8 @@ export function useSimulation() {
     stop()
     state.value = { ...empty(), running: true, total }
     const members: Member[] = JSON.parse(JSON.stringify(team.value))
-    // The whole schedule is drawn up front from a fixed seed: the same team always gets the same
-    // games, whatever order the threads finish them in, so two runs can be compared.
-    const random = mulberry32(1)
-    const jobs: Job[] = Array.from({ length: total }, (_, game) => {
-      const opponent = pickOpponent(random)
-      return { game, opponent, seed: Math.floor(random() * 2 ** 31), swap: game % 2 === 1 }
-    })
+    // The whole schedule is drawn up front, so the result does not depend on the order the threads finish in.
+    const jobs = schedule(total)
     const played = new Set<number>()
 
     function record(job: Job, result: number, log: string[]) {

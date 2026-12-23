@@ -17,8 +17,23 @@ export function mulberry32(seed: number) {
   }
 }
 
-/** Picks an opponent index, every team as often as the others. */
-export const pickOpponent = (random: () => number) => Math.floor(random() * field.length)
+/** One game to play: which opponent, with which luck, from which seat. */
+export interface Job { game: number, opponent: number, seed: number, swap: boolean }
+
+/**
+ * The games of a run: the opponents in turn, so each gets as many games as the others (one more
+ * for the first ones when the total does not divide), and the seat swapped at every round.
+ * The luck comes from a fixed seed, so the same team always gets the same games.
+ */
+export function schedule(total: number, teams = field.length): Job[] {
+  const random = mulberry32(1)
+  return Array.from({ length: total }, (_, game) => ({
+    game,
+    opponent: game % teams,
+    seed: Math.floor(random() * 2 ** 31),
+    swap: Math.floor(game / teams) % 2 === 1,
+  }))
+}
 
 /**
  * Games against one opponent as whole counts. A tie adds half a win, so `wins` can end in .5;

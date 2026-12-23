@@ -33,7 +33,7 @@ export interface Team {
 /** A position seen by the side about to choose. Weather and terrain are the simulator's ids, '' for none. */
 export interface Position { own: Team, foe: Team, weather: string, terrain: string, trickRoom: boolean }
 export interface Option { move: string, target?: Active }
-export interface Decision { position: Position, actor: Active, options: Option[], picked: number }
+export interface Decision { position: Position, seat: Seat, actor: Active, options: Option[], picked: number }
 
 /** Each move at each living foe it can be aimed at, once otherwise. A healing status move goes to the partner. */
 // shortcut: Choice lock, Encore, Taunt and Disable do not remove options, add them when the bot uses this.
@@ -114,7 +114,7 @@ export function readDecisions(log: string[], spreads: Record<string, Spread> = {
       const both = { p1: team('p1', sides.p1), p2: team('p2', sides.p2) }
       for (const [own, foe] of [['p1', 'p2'], ['p2', 'p1']] as const) {
         const position: Position = { own: both[own], foe: both[foe], weather, terrain, trickRoom }
-        for (const actor of position.own.active) pending.set(`${own}:${actor.nick}`, { position, actor, options: moveOptions(position, actor) })
+        for (const actor of position.own.active) pending.set(`${own}:${actor.nick}`, { position, seat: own, actor, options: moveOptions(position, actor) })
       }
     }
     else if (cmd === '-weather') {

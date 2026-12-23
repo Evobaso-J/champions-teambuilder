@@ -10,47 +10,103 @@ interface Simulation {
   opponents: { games: number, wins: number, replays: Replay[] }[]
 }
 
-export interface Replay { won: boolean, seat: 'p1' | 'p2', log: string[] }
+export interface Replay { game: number, won: boolean, seat: 'p1' | 'p2', log: string[] }
+/** One game to play: which opponent, with which luck, from which seat, and whether to keep its log. */
+export interface Job { game: number, opponent: number, seed: number, swap: boolean, keep: boolean }
 /** How many games per opponent are kept to watch. */
 const KEPT = 10
+/** Games run on this many threads at most: more starves the page on big machines and gains little. */
+const MAX_WORKERS = 8
 
 const empty = (): Simulation => ({ running: false, total: 0, games: 0, wins: 0, opponents: field.map(() => ({ games: 0, wins: 0, replays: [] })) })
 let run = 0
+let pool: Worker[] = []
 
 /** Simulated games of the current team against the field, played in this browser. */
 export function useSimulation() {
   const state = useState<Simulation>('simulation', empty)
 
+  function stop() {
+    for (const worker of pool) worker.terminate()
+    pool = []
+  }
+
   function reset() {
     run++
+    stop()
     state.value = empty()
   }
 
   async function start(team: Member[], total: number) {
     const mine = ++run
+    stop()
     state.value = { ...empty(), running: true, total }
-    // The simulator is several megabytes: it is fetched the first time a simulation starts.
-    const { playGame } = await import('~~/shared/sim')
     const members: Member[] = JSON.parse(JSON.stringify(team))
-    // A fixed seed: the same team always gets the same games, so two runs can be compared.
+    // The whole schedule is drawn up front from a fixed seed: the same team always gets the same
+    // games, whatever order the threads finish them in, so two runs can be compared.
     const random = mulberry32(1)
-    for (let g = 0; g < total && mine === run; g++) {
-      const i = pickOpponent(random)
-      const seed = Math.floor(random() * 2 ** 31)
-      // Seats alternate so the team does not always play from the same side.
-      let log: string[] = []
-      const keep = (lines: string[]) => (log = lines)
-      const result = g % 2 ? 1 - playGame(field[i]!.members, members, seed, keep) : playGame(members, field[i]!.members, seed, keep)
-      // shortcut: games run on the main thread, one per tick; move them to a Web Worker if the page feels stuck.
-      await new Promise(resolve => setTimeout(resolve))
-      if (mine !== run) return
+    const kept = field.map(() => 0)
+    const jobs: Job[] = Array.from({ length: total }, (_, game) => {
+      const opponent = pickOpponent(random)
+      return { game, opponent, seed: Math.floor(random() * 2 ** 31), swap: game % 2 === 1, keep: kept[opponent]!++ < KEPT }
+    })
+    const played = new Set<number>()
+
+    function record(job: Job, result: number, log: string[]) {
+      if (mine !== run || played.has(job.game)) return
+      played.add(job.game)
       const s = state.value
+      const o = s.opponents[job.opponent]!
       s.games++
       s.wins += result
-      s.opponents[i]!.games++
-      s.opponents[i]!.wins += result
+      o.games++
+      o.wins += result
+      if (!job.keep) return
       // markRaw: a log is hundreds of lines nobody edits, so it stays out of Vue's change tracking.
-      if (s.opponents[i]!.replays.length < KEPT) s.opponents[i]!.replays.push(markRaw({ won: result === 1, seat: g % 2 ? 'p2' : 'p1', log }))
+      o.replays.push(markRaw({ game: job.game, won: result === 1, seat: job.swap ? 'p2' : 'p1', log }))
+      o.replays.sort((a, b) => a.game - b.game)
+    }
+
+    // One thread per core, leaving one for the page.
+    const size = Math.max(1, Math.min(MAX_WORKERS, (navigator.hardwareConcurrency || 2) - 1, total))
+    await new Promise<void>((resolve) => {
+      let next = 0
+      try {
+        pool = Array.from({ length: size }, () => new Worker(new URL('../workers/sim.worker.ts', import.meta.url), { type: 'module' }))
+      }
+      catch {
+        return resolve()
+      }
+      for (const worker of pool) {
+        const feed = () => {
+          const job = jobs[next++]
+          if (job) worker.postMessage({ job, team: members })
+        }
+        worker.onmessage = ({ data }: MessageEvent<{ job: Job, result: number, log: string[] }>) => {
+          record(data.job, data.result, data.log)
+          if (mine !== run || played.size === total) resolve()
+          else feed()
+        }
+        // A thread that cannot load or crashes: stop them all, the loop below plays what is left.
+        worker.onerror = () => resolve()
+        feed()
+      }
+    })
+    stop()
+
+    // Without threads, or after one failed, the remaining games run here, one per tick so the page stays alive.
+    if (mine === run && played.size < total) {
+      const { playGame } = await import('~~/shared/sim')
+      for (const job of jobs) {
+        if (mine !== run) return
+        if (played.has(job.game)) continue
+        let log: string[] = []
+        const keep = job.keep ? (lines: string[]) => (log = lines) : undefined
+        const foe = field[job.opponent]!.members
+        const result = job.swap ? 1 - playGame(foe, members, job.seed, keep) : playGame(members, foe, job.seed, keep)
+        await new Promise(resolve => setTimeout(resolve))
+        record(job, result, log)
+      }
     }
     if (mine === run) state.value.running = false
   }

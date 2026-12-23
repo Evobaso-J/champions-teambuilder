@@ -44,7 +44,10 @@ with `NODE_USE_ENV_PROXY=1`.
 
 `shared/sim.ts` plays full games with the Pokémon Showdown simulator (`@pkmn/sim` with the
 Champions mod) between the user's team and the ten teams in `shared/teams.json`.
-Games run in the browser; the simulator is a separate chunk loaded on first use.
+Games run in the browser on Web Workers, one per core but one and eight at most
+(`app/workers/sim.worker.ts`), and fall back to the main thread if a worker cannot start.
+The schedule of games is drawn up front from a fixed seed, so a team gets the same result
+whatever order the workers finish in.
 
 - Both sides use the same bot. `shared/playbook.json` holds how real players use each Pokémon,
   measured on public Showdown replays (`pnpm playbook`): how often it is brought and led, how

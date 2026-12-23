@@ -139,7 +139,7 @@ const rows = computed(() => field
       <template v-else>
         <UButton
           icon="i-lucide-play"
-          @click="start(team, 20)"
+          @click="start(team, 30)"
         >
           {{ t('winrate.quick') }}
         </UButton>
@@ -147,7 +147,7 @@ const rows = computed(() => field
           color="neutral"
           variant="subtle"
           icon="i-lucide-play"
-          @click="start(team, 60)"
+          @click="start(team, 100)"
         >
           {{ t('winrate.precise') }}
         </UButton>

@@ -9,7 +9,7 @@ import { pairFeatures } from '../shared/policy'
 import type { PairFeature, PolicyFeature } from '../shared/policy'
 import { dex } from '../shared/showdown'
 import { cacheKey, cached, sources } from './cache'
-import { dot, invert } from './fit'
+import { fit, probabilities, standardErrors } from './fit'
 import { readRows, spreadsFile } from './policy-rows'
 import type { Row } from './policy-rows'
 import { readReplays } from './replays.mjs'
@@ -17,67 +17,6 @@ import { readReplays } from './replays.mjs'
 /** `x` holds one row of features per option. */
 interface Choice { x: number[][], picked: number }
 type Sample = Row
-const L2 = 1e-4
-
-function probabilities(w: number[], x: number[][]) {
-  const scores = x.map(row => dot(w, row))
-  const top = Math.max(...scores)
-  const odds = scores.map(s => Math.exp(s - top))
-  const total = odds.reduce((sum, v) => sum + v, 0)
-  return odds.map(v => v / total)
-}
-
-/** The gradient of one decision's log loss: the expected features minus the picked ones. */
-function slope(w: number[], { x, picked }: Choice) {
-  const p = probabilities(w, x)
-  return w.map((_, i) => x.reduce((sum, row, o) => sum + p[o]! * row[i]!, 0) - x[picked]![i]!)
-}
-
-/** Gradient descent with momentum, restarted whenever it points uphill. */
-function fit(samples: Choice[], start = samples[0]!.x[0]!.map(() => 0)) {
-  let w = start
-  let ahead = w
-  let momentum = 1
-  // The loss is no more curved than the mean of each decision's largest squared row.
-  const step = 1 / (samples.reduce((sum, s) => sum + Math.max(...s.x.map(row => dot(row, row))), 0) / samples.length + L2)
-  for (let iterations = 1; iterations <= 100_000; iterations++) {
-    const gradient = ahead.map(v => L2 * v)
-    for (const sample of samples) {
-      const g = slope(ahead, sample)
-      for (let i = 0; i < g.length; i++) gradient[i]! += g[i]! / samples.length
-    }
-    if (gradient.every(g => Math.abs(g) < 1e-5)) return { w: ahead, iterations }
-    const next = ahead.map((v, i) => v - step * gradient[i]!)
-    const uphill = dot(gradient, next.map((v, i) => v - w[i]!)) > 0
-    const following = uphill ? 1 : (1 + Math.sqrt(1 + 4 * momentum ** 2)) / 2
-    ahead = uphill ? next : next.map((v, i) => v + (momentum - 1) / following * (v - w[i]!))
-    momentum = following
-    w = next
-  }
-  throw new Error('gradient descent did not converge')
-}
-
-/** Standard error of each weight, clustered by game as in scripts/train.ts. */
-function standardErrors(w: number[], games: Choice[][]) {
-  const count = games.reduce((sum, g) => sum + g.length, 0)
-  const hessian = w.map((_, i) => w.map((_, j) => (i === j ? L2 : 0)))
-  const scores = games.map((samples) => {
-    const score = w.map(() => 0)
-    for (const sample of samples) {
-      const p = probabilities(w, sample.x)
-      const g = slope(w, sample)
-      const mean = w.map((_, i) => g[i]! + sample.x[sample.picked]![i]!)
-      for (let i = 0; i < w.length; i++) {
-        score[i]! += g[i]! / count
-        for (let j = 0; j < w.length; j++) {
-          hessian[i]![j]! += (sample.x.reduce((sum, row, o) => sum + p[o]! * row[i]! * row[j]!, 0) - mean[i]! * mean[j]!) / count
-        }
-      }
-    }
-    return score
-  })
-  return invert(hessian).map(row => Math.sqrt(scores.reduce((sum, s) => sum + dot(row, s) ** 2, 0)))
-}
 
 const percent = (x: number) => `${(100 * x).toFixed(1)}%`
 /** Tied best options share the hit. */

@@ -92,7 +92,7 @@ const leadRates: LeadRates & { back: Rates } = {
 }
 const logRate = (from: Rates, name: string) => Math.log((from[name] ?? from['']!) + 0.01)
 
-/** Takes the mean row away: it changes no probability and lets the descent take longer steps. */
+/** Takes the mean row away: it changes no probability. */
 function centred(x: number[][]) {
   const centre = x[0]!.map((_, f) => x.reduce((sum, row) => sum + row[f]!, 0) / x.length)
   return x.map(row => row.map((v, f) => v - centre[f]!))

@@ -73,8 +73,9 @@ whatever order the workers finish in.
   both times), at three to eight times the cost. It is the default with three tries all the
   same, because its games are the ones worth reading; expect several seconds per game.
   `shared/baseline.json` was computed with the four-option planner and is no longer shown.
-- A position is scored on HP and Pokémon left, stat stages, status conditions, Tailwind, screens
-  and Trick Room. The weights are in `shared/weights.json`, hand-set. `pnpm train` fits them on
+- A position is scored on HP and Pokémon left, stat stages, status conditions (a burn on a
+  physical attacker counted apart), how many pairs on the field move first, Tailwind, screens
+  and Trick Room. The replay reader only knows base Speed, the simulator the real one. The weights are in `shared/weights.json`, hand-set. `pnpm train` fits them on
   who won the cached games and writes a candidate to `.replays/weights.json`; try it with
   `pnpm validate --weights=.replays/weights.json` before adopting it.
 - `shared/baseline.json` holds each top team's win rate against the others with this bot.

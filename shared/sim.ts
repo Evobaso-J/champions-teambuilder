@@ -9,7 +9,7 @@ import * as champions from '@pkmn/mods/champions'
 import { Field, Move, Pokemon, calculate, toID } from '@smogon/calc'
 import { calcSpecies, gen } from './dex'
 import type { Member } from './dex'
-import { FEATURES, noFeatures, vector } from './positions'
+import { FEATURES, noFeatures, outspeeds, statusFeature, vector } from './positions'
 import type { Features, Weights } from './positions'
 import weightsJson from './weights.json'
 import playbookJson from './playbook.json'
@@ -309,7 +309,7 @@ function advance(battle: Battle, pick: (side: Side) => string, onRefused?: (side
 
 /**
  * What `s` has in this position: HP and Pokémon left, plus what does not show in HP yet: stat stages,
- * status conditions, Tailwind, screens and Trick Room. Without those a set-up move would always look
+ * status conditions, who moves first, Tailwind, screens and Trick Room. Without those a set-up move would always look
  * like a wasted turn.
  */
 function features(battle: Battle, s: Side): Features {
@@ -318,9 +318,11 @@ function features(battle: Battle, s: Side): Features {
   for (const p of alive(s.pokemon)) {
     f.alive++
     f.hp += p.hp / p.maxhp
-    if (p.status) f[p.status as 'brn']++
+    if (p.status) f[statusFeature(p.status, p.species.baseStats)]++
     // Stages only last while the Pokémon stays in, and matter most on the stat it attacks with.
     if (p.isActive) {
+      // The simulator's own order: stages, Tailwind, paralysis, abilities and items, negated under Trick Room.
+      for (const t of alive(s.foe.active)) f.first += outspeeds(p.getActionSpeed(), t.getActionSpeed())
       f.offence += Math.max(p.boosts.atk, p.boosts.spa)
       f.speed += p.boosts.spe
       f.bulk += p.boosts.def + p.boosts.spd

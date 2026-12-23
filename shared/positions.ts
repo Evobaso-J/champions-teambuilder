@@ -10,10 +10,17 @@ export type Feature = keyof Weights
 export type Features = Record<Feature, number>
 
 export const FEATURES = Object.keys(weights) as Feature[]
-const COSTS = new Set<Feature>(['brn', 'par', 'slp', 'frz', 'psn', 'tox'])
+const COSTS = new Set<Feature>(['brn', 'brnPhysical', 'par', 'slp', 'frz', 'psn', 'tox'])
 export const noFeatures = () => Object.fromEntries(FEATURES.map(k => [k, 0])) as Features
 /** The counts in `FEATURES` order, status conditions negated: their weights are costs, stored positive. */
 export const vector = (f: Features) => FEATURES.map(k => (COSTS.has(k) ? -f[k] : f[k]))
+
+/** The count a status condition goes in: a burn costs a physical attacker more. */
+export const statusFeature = (status: string, base?: { atk: number, spa: number }) =>
+  (status === 'brn' && base && base.atk > base.spa ? 'brnPhysical' : status) as Feature
+
+/** One pair's share of `first`: 1 when the first action speed is the higher one, half on a tie. */
+export const outspeeds = (mine: number, theirs: number) => (mine > theirs ? 1 : mine === theirs ? 0.5 : 0)
 
 type Seat = 'p1' | 'p2'
 interface Mon { species: string, hp: number, status: string, fainted: boolean, boosts: Record<string, number> }
@@ -28,6 +35,23 @@ function speed(side: Side) {
   return known.length ? known.reduce((a, b) => a + b, 0) / known.length : undefined
 }
 
+const baseStats = (m: Mon) => gen.species.get(toID(m.species))?.baseStats
+
+const active = (side: Side) => Object.values(side.slots).flatMap((nick) => {
+  const m = side.mons.get(nick)
+  return m && !m.fainted ? [m] : []
+})
+
+// shortcut: a name the calculator does not know (Aegislash, a cosmetic forme) never counts in `first`,
+// map it to its base forme if one becomes common.
+/** Negated under Trick Room, like the simulator's. Base Speed approximates the simulator's stat. */
+function actionSpeed(side: Side, m: Mon, trickRoom: boolean) {
+  const stage = m.boosts.spe ?? 0
+  const speed = (baseStats(m)?.spe ?? NaN) * (stage >= 0 ? (2 + stage) / 2 : 2 / (2 - stage))
+    * (side.conditions.has('tailwind') ? 2 : 1) * (m.status === 'par' ? 0.5 : 1)
+  return trickRoom ? -speed : speed
+}
+
 function count(side: Side, foe: Side, trickRoom: boolean): Features {
   const f = noFeatures()
   const mons = [...side.mons.values()]
@@ -37,11 +61,10 @@ function count(side: Side, foe: Side, trickRoom: boolean): Features {
   f.alive = BROUGHT - (mons.length - standing.length)
   f.hp = standing.reduce((sum, m) => sum + m.hp, hidden)
   for (const m of standing) {
-    if (m.status) f[m.status as 'brn']++
+    if (m.status) f[statusFeature(m.status, baseStats(m))]++
   }
-  for (const nick of Object.values(side.slots)) {
-    const m = side.mons.get(nick)
-    if (!m || m.fainted) continue
+  for (const m of active(side)) {
+    for (const t of active(foe)) f.first += outspeeds(actionSpeed(side, m, trickRoom), actionSpeed(foe, t, trickRoom))
     const b = m.boosts
     f.offence += Math.max(b.atk ?? 0, b.spa ?? 0)
     f.speed += b.spe ?? 0

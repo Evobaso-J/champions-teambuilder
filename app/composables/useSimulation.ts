@@ -7,7 +7,7 @@ interface Simulation {
   total: number
   games: number
   wins: number
-  /** Games, wins (a tie is half a win) and ties against each team of the field, in the field's order, with the first games kept to watch. */
+  /** Games, wins (a tie is half a win) and ties against each team of the field, in the field's order, with every game kept to watch. */
   opponents: { games: number, wins: number, ties?: number, replays: Replay[] }[]
   /** How many background threads are playing. */
   threads?: number
@@ -16,10 +16,8 @@ interface Simulation {
 }
 
 export interface Replay { game: number, won: boolean, tied?: boolean, seat: 'p1' | 'p2', log: string[] }
-/** One game to play: which opponent, with which luck, from which seat, and whether to keep its log. */
-export interface Job { game: number, opponent: number, seed: number, swap: boolean, keep: boolean }
-/** How many games per opponent are kept to watch. */
-const KEPT = 10
+/** One game to play: which opponent, with which luck, from which seat. */
+export interface Job { game: number, opponent: number, seed: number, swap: boolean }
 /** Games run on this many threads at most: more starves the page on big machines and gains little. */
 const MAX_WORKERS = 8
 
@@ -85,10 +83,9 @@ export function useSimulation() {
     // The whole schedule is drawn up front from a fixed seed: the same team always gets the same
     // games, whatever order the threads finish them in, so two runs can be compared.
     const random = mulberry32(1)
-    const kept = field.map(() => 0)
     const jobs: Job[] = Array.from({ length: total }, (_, game) => {
       const opponent = pickOpponent(random)
-      return { game, opponent, seed: Math.floor(random() * 2 ** 31), swap: game % 2 === 1, keep: kept[opponent]!++ < KEPT }
+      return { game, opponent, seed: Math.floor(random() * 2 ** 31), swap: game % 2 === 1 }
     })
     const played = new Set<number>()
 
@@ -102,7 +99,6 @@ export function useSimulation() {
       o.games++
       o.wins += result
       if (result === 0.5) o.ties = (o.ties ?? 0) + 1
-      if (!job.keep) return
       // markRaw: a log is hundreds of lines nobody edits, so it stays out of Vue's change tracking.
       o.replays.push(markRaw({ game: job.game, won: result === 1, tied: result === 0.5, seat: job.swap ? 'p2' : 'p1', log }))
       o.replays.sort((a, b) => a.game - b.game)

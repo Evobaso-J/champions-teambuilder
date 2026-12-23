@@ -2,10 +2,10 @@
 import { battleForme } from '~~/shared/dex'
 import playbook from '~~/shared/playbook.json'
 import { field, margin, tally } from '~~/shared/field'
-import { readReplay, showdownReplay } from '~~/shared/replay'
-import type { ReplayEvent } from '~~/shared/replay'
+import { showdownReplay } from '~~/shared/replay'
+import type { Replay } from '~/composables/useSimulation'
 
-const { t, te } = useI18n()
+const { t } = useI18n()
 const team = useTeam()
 const { state, start, reset } = useSimulation()
 
@@ -45,24 +45,10 @@ const TONE = {
   level: { box: 'border-accented bg-elevated/50', text: 'text-toned' },
 }
 
-/** The opponent whose kept games are open, by its place in the field, and which of them is shown. */
+/** The opponent whose games are open, by its place in the field. */
 const watching = ref(-1)
-const game = ref(0)
 // A new run or a changed team empties the result: the opponent then has no row, and the list comes back.
 const opp = computed(() => rows.value.find(r => r.index === watching.value))
-const replay = computed(() => opp.value?.replays[game.value])
-const events = computed(() => (replay.value ? readReplay(replay.value.log, replay.value.seat) : []))
-/** The sentence for an event. Kinds with a known cause, a target or a winner have a text of their own. */
-function sentence(e: ReplayEvent) {
-  const key = e.kind === 'win'
-    ? (e.mine ? 'winMine' : 'winTheirs')
-    : e.kind === 'move' && !e.target ? 'moveAlone' : e.by && te(`replay.${e.kind}By`) ? `${e.kind}By` : e.kind
-  // Stats and status conditions come as the simulator's short codes.
-  const what = e.what && te(`replay.stat.${e.what}`)
-    ? t(`replay.stat.${e.what}`)
-    : e.what && te(`replay.condition.${e.what}`) ? t(`replay.condition.${e.what}`) : e.what
-  return t(`replay.${key}`, { who: e.who, target: e.target, what, hp: e.hp, n: e.n, by: e.by, side: t(e.mine ? 'replay.you' : 'replay.foe') })
-}
 
 type Downloads = { save: (file: { filename: string, data: string }) => Promise<unknown> }
 type Host = { claude?: { use?: (name: string) => Promise<Downloads | null> } }
@@ -72,28 +58,24 @@ const exported = ref('')
 /** A Claude artifact can neither open tabs nor load Showdown's viewer, so there the replay can only be saved. */
 const canOpen = !(window as Host).claude
 
-/** The game on show as a Showdown replay page, at an address of this browser's own. */
-function replayUrl() {
-  if (!replay.value) return
-  const data = showdownReplay(replay.value.log, replay.value.seat, t('replay.you'), t('replay.foe'))
+/** A game as a Showdown replay page, at an address of this browser's own. */
+function replayUrl(replay: Replay) {
+  const data = showdownReplay(replay.log, replay.seat, t('replay.you'), t('replay.foe'))
   return { data, url: URL.createObjectURL(new Blob([data], { type: 'text/html' })) }
 }
 
-/** Opens the game on show in Showdown's replay viewer, in a new tab. */
-function openReplay() {
-  const page = replayUrl()
-  if (!page) return
+/** Opens a game in Showdown's replay viewer, in a new tab. */
+function openReplay(replay: Replay) {
+  const page = replayUrl(replay)
   exported.value = window.open(page.url, '_blank') ? '' : 'blocked'
   // The new tab needs the address until it has loaded.
   setTimeout(() => URL.revokeObjectURL(page.url), 60_000)
 }
 
-/** Saves the game on show as a Showdown replay file. */
-async function exportReplay() {
-  const page = replayUrl()
-  if (!page) return
-  const { data, url } = page
-  const filename = `replay-${opp.value!.names.replace(/[^\w]+/g, '-').replace(/^-|-$/g, '')}-${game.value + 1}.html`
+/** Saves a game as a Showdown replay file. */
+async function exportReplay(replay: Replay) {
+  const { data, url } = replayUrl(replay)
+  const filename = `replay-${opp.value!.names.replace(/[^\w]+/g, '-').replace(/^-|-$/g, '')}-${replay.game + 1}.html`
   try {
     // Inside a Claude artifact a page cannot start a download itself: the host saves the file.
     const downloads = await (window as Host).claude?.use?.('downloads')
@@ -117,7 +99,6 @@ const root = ref<HTMLElement>()
 /** Swaps the list of opponents for one opponent's games, or back, and takes focus along. */
 async function show(index: number) {
   const from = watching.value
-  game.value = 0
   exported.value = ''
   watching.value = index
   await nextTick()
@@ -186,42 +167,39 @@ watch(() => state.value.games, (games) => {
       <p class="text-[13px] leading-[18px] text-toned">
         {{ t('winrate.watchHint') }}
       </p>
-      <div
-        class="flex flex-wrap gap-1.5"
-        role="group"
-        :aria-label="t('winrate.games')"
-      >
-        <UButton
+      <ul class="divide-y divide-default rounded-lg border border-default">
+        <li
           v-for="(kept, i) in opp.replays"
-          :key="i"
-          :color="kept.tied ? 'neutral' : kept.won ? 'success' : 'error'"
-          :variant="i === game ? 'solid' : 'subtle'"
-          class="min-h-11 font-semibold tabular-nums"
-          :aria-pressed="i === game"
-          @click="game = i"
+          :key="kept.game"
+          class="flex items-center gap-2 py-1.5 pl-3 pr-1.5"
         >
-          {{ i + 1 }} {{ t(kept.tied ? 'winrate.tied' : kept.won ? 'winrate.won' : 'winrate.lost') }}
-        </UButton>
-      </div>
-      <div class="flex gap-2">
-        <UButton
-          v-if="canOpen"
-          icon="i-lucide-external-link"
-          class="min-h-11 flex-1 justify-center"
-          @click="openReplay"
-        >
-          {{ t('winrate.open') }}
-        </UButton>
-        <UButton
-          color="neutral"
-          variant="outline"
-          icon="i-lucide-download"
-          class="min-h-11 flex-1 justify-center"
-          @click="exportReplay"
-        >
-          {{ t('winrate.export') }}
-        </UButton>
-      </div>
+          <span class="flex-1 text-sm font-semibold tabular-nums">
+            {{ t('winrate.gameN', { n: i + 1 }) }}
+            <span :class="kept.tied ? 'text-toned' : kept.won ? 'text-success' : 'text-error'">· {{ t(kept.tied ? 'winrate.tied' : kept.won ? 'winrate.won' : 'winrate.lost') }}</span>
+          </span>
+          <UButton
+            v-if="canOpen"
+            icon="i-lucide-external-link"
+            class="min-h-11"
+            :aria-label="t('winrate.openN', { n: i + 1 })"
+            @click="openReplay(kept)"
+          >
+            {{ t('winrate.open') }}
+          </UButton>
+          <UButton
+            color="neutral"
+            variant="outline"
+            icon="i-lucide-download"
+            class="min-h-11"
+            :aria-label="t('winrate.exportN', { n: i + 1 })"
+            @click="exportReplay(kept)"
+          >
+            <template v-if="!canOpen">
+              {{ t('winrate.export') }}
+            </template>
+          </UButton>
+        </li>
+      </ul>
       <p class="text-xs text-muted">
         {{ t(canOpen ? 'winrate.openHint' : 'winrate.exportHint') }}
       </p>
@@ -233,17 +211,6 @@ watch(() => state.value.games, (games) => {
       >
         {{ t(`winrate.${exported}`) }}
       </p>
-      <ol class="space-y-1 rounded-lg border border-default px-3 pb-3 pt-1 text-sm">
-        <li
-          v-for="(e, i) in events"
-          :key="i"
-          :class="e.kind === 'turn' || e.kind === 'win'
-            ? 'pt-2 font-semibold'
-            : e.detail ? 'pl-4 text-xs text-muted' : e.mine ? 'border-l-2 border-primary pl-1.5 text-primary' : 'pl-2'"
-        >
-          {{ sentence(e) }}
-        </li>
-      </ol>
     </template>
   </div>
 
@@ -354,7 +321,7 @@ watch(() => state.value.games, (games) => {
       color="error"
       variant="subtle"
       icon="i-lucide-triangle-alert"
-      :title="t('winrate.blocked')"
+      :title="t('winrate.noThreads')"
     />
     <div
       v-if="ready && !state.running"

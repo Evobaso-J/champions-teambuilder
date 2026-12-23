@@ -56,11 +56,11 @@ describe('series history', () => {
   const history = histories(groupSeries([replay('1', 0, ONE), replay('2', 1, TWO)]).placed).get('2')!
   const mon = (species: string, more: Partial<Active> = {}): Active => ({
     species, base: species, nick: species, slot: '', item: '', ability: '', nature: 'Hardy', sp: emptySp(), moves: [],
-    hp: 1, status: '', boosts: {}, firstTurn: true, stalled: false, ...more,
+    hp: 1, status: '', boosts: {}, firstTurn: true, stalled: false, barred: [], ...more,
   })
   const chomp = mon('Garchomp')
   const [cat, lax] = [mon('Incineroar'), mon('Snorlax')]
-  const team = (...active: Active[]) => ({ active, bench: [], conditions: new Set<string>(), megaUsed: false })
+  const team = (...active: Active[]) => ({ active, bench: [], conditions: new Set<string>(), megaUsed: false, fainted: 0 })
   const position: Position = { own: team(chomp), foe: team(cat, lax), weather: '', terrain: '', trickRoom: false }
   const fired = (move: string, target?: Active) =>
     Object.fromEntries(Object.entries(seriesFeatures(history, 'p2', position, chomp, { move, target })).filter(([, v]) => v !== 0))

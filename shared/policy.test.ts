@@ -83,9 +83,9 @@ describe('readDecisions with switches', () => {
 
 const mon = (species: string, moves: string[], more: Partial<Active> = {}): Active => ({
   species, base: species, nick: species, slot: '', item: '', ability: '', nature: 'Hardy', sp: emptySp(), moves,
-  hp: 1, status: '', boosts: {}, firstTurn: false, stalled: false, ...more,
+  hp: 1, status: '', boosts: {}, firstTurn: false, stalled: false, barred: [], ...more,
 })
-const team = (...active: Active[]): Team => ({ active, bench: [], conditions: new Set(), megaUsed: false })
+const team = (...active: Active[]): Team => ({ active, bench: [], conditions: new Set(), megaUsed: false, fainted: 0 })
 const at = (own: Team, foe: Team, more: Partial<Position> = {}): Position => ({ own, foe, weather: '', terrain: '', trickRoom: false, ...more })
 /** The features that fire, for the option of `move` aimed at the first foe. */
 function fired(position: Position, move: string) {
@@ -105,7 +105,7 @@ describe('features', () => {
       team(mon('Whimsicott', ['Protect'], { hp: 0.05, stalled: true })),
       team(mon('Incineroar', ['Flare Blitz'])),
     )
-    expect(fired(position, 'Protect')).toEqual({ priority: 1, protect: 1, protectThreatened: 1, protectAgain: 1 })
+    expect(fired(position, 'Protect')).toEqual({ priority: 1, protect: 1, protectDanger: 1, protectThreatened: 1, protectAgain: 1 })
   })
 
   it('tells useful speed control, set-up and healing from wasted ones', () => {
@@ -174,5 +174,78 @@ describe('switchFeatures', () => {
     expect(got.switchInSafer).toBeGreaterThan(0)
     expect(got.switchInThreat).toBeGreaterThan(0)
     expect(Object.values(switchFeatures(position, position.own.active[0]!, { move: 'Dragon Claw' }, {}))).toEqual(Array(8).fill(0))
+  })
+})
+
+// Chomp holds a Choice Scarf and loses it, Whim gets Encored, then Taunted.
+const LIMITS = `|player|p1|Ann|1|
+|player|p2|Bob|2|
+|showteam|p1|Garchomp||ChoiceScarf|RoughSkin|DragonClaw,RockSlide,Protect|Jolly|]Whimsicott||FocusSash|Prankster|Tailwind,Moonblast,Protect|Timid|
+|showteam|p2|Incineroar||SitrusBerry|Intimidate|FakeOut,Protect|Careful|]Snorlax||Leftovers|ThickFat|BodySlam,Protect|Careful|
+|switch|p1a: Chomp|Garchomp, L50|100/100
+|switch|p1b: Whim|Whimsicott, L50|100/100
+|switch|p2a: Cat|Incineroar, L50|100/100
+|switch|p2b: Lax|Snorlax, L50|100/100
+|turn|1
+|move|p1a: Chomp|Dragon Claw|p2a: Cat
+|move|p1b: Whim|Tailwind|p1b: Whim
+|-start|p1b: Whim|Encore
+|turn|2
+|move|p1a: Chomp|Rock Slide|p2a: Cat
+|move|p1b: Whim|Tailwind|p1b: Whim
+|-end|p1b: Whim|Encore
+|-start|p1b: Whim|move: Taunt
+|-enditem|p1a: Chomp|Choice Scarf|[from] move: Knock Off|[of] p2a: Cat
+|turn|3
+|move|p1a: Chomp|Protect|p1a: Chomp
+|move|p1b: Whim|Moonblast|p2a: Cat
+|turn|4
+|win|Ann`.split('\n')
+
+describe('readDecisions with limits', () => {
+  it('leaves out what a Choice item, Encore and Taunt forbid', () => {
+    const { decisions, skipped } = readDecisions(LIMITS)!
+    const offered = decisions.map(d => [d.actor.species, ...new Set(d.options.map(o => o.move))])
+    expect(offered).toEqual([
+      ['Garchomp', 'Dragon Claw', 'Rock Slide', 'Protect'],
+      ['Whimsicott', 'Tailwind', 'Moonblast', 'Protect'],
+      // Turn 2: Encore.
+      ['Whimsicott', 'Tailwind'],
+      // Turn 3: the Scarf is gone and Taunt leaves only the attack.
+      ['Garchomp', 'Dragon Claw', 'Rock Slide', 'Protect'],
+      ['Whimsicott', 'Moonblast'],
+    ])
+    // The Rock Slide of a Pokémon locked into Dragon Claw shows the tracking and the log disagreeing.
+    expect(skipped['barred by the tracking']).toBe(1)
+  })
+})
+
+describe('features of threats, costs and priority', () => {
+  it('rates a target by what it can do back', () => {
+    const position = at(
+      team(mon('Garchomp', ['Dragon Claw']), mon('Whimsicott', [], { hp: 0.1 })),
+      team(mon('Incineroar', ['Flare Blitz'], { firstTurn: true, stalled: true })),
+    )
+    expect(fired(position, 'Dragon Claw')).toMatchObject({ targetThreat: expect.any(Number), targetKoThreat: 1, targetFirstTurn: 1, targetStalled: 1 })
+  })
+
+  it('grades the need for Protect', () => {
+    const position = at(
+      team(mon('Whimsicott', ['Protect', 'Moonblast'], { hp: 0.05 })),
+      team(mon('Incineroar', ['Fake Out', 'Flare Blitz'], { firstTurn: true }), mon('Snorlax', ['Body Slam'])),
+    )
+    expect(fired(position, 'Protect')).toMatchObject({ protectDanger: 1, protectDouble: 1, protectFakeOut: 1 })
+  })
+
+  it('knows the cost of a move, and priority that finishes or saves', () => {
+    const position = at(
+      team(mon('Rillaboom', ['Grassy Glide', 'Wood Hammer', 'Close Combat'], { hp: 0.2 })),
+      team(mon('Weavile', ['Icicle Crash'], { hp: 0.05 })),
+      { terrain: 'grassyterrain' },
+    )
+    expect(fired(position, 'Grassy Glide')).toMatchObject({ priority: 1, priorityFinish: 1, priorityNeeded: 1 })
+    expect(fired(position, 'Wood Hammer')).toMatchObject({ recoil: 1, recoilLowHp: 1 })
+    expect(fired(position, 'Close Combat')).toMatchObject({ selfDrop: 1 })
+    expect(fired({ ...position, terrain: '' }, 'Grassy Glide')).not.toHaveProperty('priority')
   })
 })

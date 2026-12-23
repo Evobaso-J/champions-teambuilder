@@ -12,7 +12,7 @@ import { gen } from './dex'
 import type { Member } from './dex'
 import { FEATURES, noFeatures, outspeeds, statusFeature, vector } from './positions'
 import type { Features, Weights } from './positions'
-import { features as optionFeatures, moveOptions, pairFeatures } from './policy'
+import { barred, features as optionFeatures, moveOptions, pairFeatures } from './policy'
 import type { Active, Habits as PickRates, Half, PairFeature, PolicyFeature, Position, Team } from './policy'
 import { FORMAT, SINGLE_TARGET, dex, TERRAIN, WEATHER, calcName } from './showdown'
 import weightsJson from './weights.json'
@@ -157,6 +157,15 @@ export function positionOf(battle: Battle, side: Side): Position {
     nick: p.name,
     slot,
     item: p.item ? p.getItem().name : '',
+    // A Pokémon on the bench is held to nothing.
+    barred: slot
+      ? barred({ item: p.item ? p.getItem().name : '', moves: p.set.moves }, {
+          locked: p.volatiles.choicelock?.move ?? '',
+          encore: p.volatiles.encore?.move ?? '',
+          disabled: p.volatiles.disable?.move ?? '',
+          taunted: !!p.volatiles.taunt,
+        })
+      : [],
     ability: p.getAbility().name,
     nature: p.set.nature,
     sp: p.set.evs,
@@ -173,6 +182,7 @@ export function positionOf(battle: Battle, side: Side): Position {
     bench: alive(s.pokemon).filter(p => !p.isActive && p.previouslySwitchedIn).map(p => mon(p, '')),
     conditions: new Set(Object.keys(s.sideConditions)),
     megaUsed: s.pokemon.some(p => p.baseSpecies.isMega),
+    fainted: s.pokemon.filter(p => p.fainted).length,
   })
   return {
     own: team(side),

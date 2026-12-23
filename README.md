@@ -19,7 +19,7 @@ pnpm train      # learn the position weights from those replays, into .replays/w
 pnpm policy     # learn which move players pick in a position, into .replays/policy.json
 pnpm bring      # learn which two players lead and which two wait behind them, into .replays/bring.json
 pnpm fidelity   # compare the bot's play with the playbook
-pnpm duel       # one way of planning against another, same teams
+pnpm duel       # one way of planning against another, same teams, on all cores (--workers=N)
 pnpm baseline   # replay the top teams against each other, into shared/baseline.json (a minute)
 pnpm learnsets  # refresh shared/learnsets.json: legal moves and abilities per Pokémon
 pnpm sprites    # refresh public/sprites.webp from Pokémon Showdown (needs Python with Pillow)

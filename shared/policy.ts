@@ -22,13 +22,20 @@ export interface Active extends Member {
   firstTurn: boolean
   /** It used a stalling move on its previous turn. */
   stalled: boolean
+  /** The moves the game does not let it pick now. */
+  barred: string[]
 }
+/** What holds a Pokémon on the field to some of its moves: a move's name or id, '' for none. */
+export interface Limits { locked: string, encore: string, disabled: string, taunted: boolean }
+const FREE: Limits = { locked: '', encore: '', disabled: '', taunted: false }
 export interface Team {
   active: Active[]
   /** Revealed and still standing, not on the field. */
   bench: Active[]
   conditions: Set<string>
   megaUsed: boolean
+  /** How many of its Pokémon have fainted: Last Respects and Supreme Overlord grow with it. */
+  fainted: number
 }
 /** A position seen by the side about to choose. Weather and terrain are the simulator's ids, '' for none. */
 export interface Position { own: Team, foe: Team, weather: string, terrain: string, trickRoom: boolean }
@@ -36,10 +43,20 @@ export interface Position { own: Team, foe: Team, weather: string, terrain: stri
 export interface Option { move: string, target?: Active, switchTo?: Active }
 export interface Decision { position: Position, seat: Seat, actor: Active, options: Option[], picked: number }
 
+/** The moves of `moves` the game forbids now. `locked` is the last move used since coming in, which holds a Choice item. */
+// shortcut: Throat Chop, Heal Block, Torment and moves that cannot be used twice in a row are not tracked, add them if they show in the skip count.
+export function barred({ item, moves }: Pick<Active, 'item' | 'moves'>, { locked, encore, disabled, taunted }: Limits) {
+  const only = [encore, item.startsWith('Choice') ? locked : ''].filter(Boolean).map(toID)
+  return moves.filter((move) => {
+    const id = toID(move)
+    return only.some(o => o !== id) || id === toID(disabled)
+      || ((taunted || item === 'Assault Vest') && dex.moves.get(move).category === 'Status')
+  })
+}
+
 /** Each move at each living foe it can be aimed at, once otherwise. A healing status move goes to the partner. */
-// shortcut: Choice lock, Encore, Taunt and Disable do not remove options, add them when the bot uses this.
 export function moveOptions(position: Position, actor: Active): Option[] {
-  return actor.moves.flatMap((move): Option[] => {
+  return actor.moves.filter(m => !actor.barred.includes(m)).flatMap((move): Option[] => {
     const { target, category, flags } = dex.moves.get(move)
     return SINGLE_TARGET.includes(target) && !(category === 'Status' && flags.heal)
       ? position.foe.active.map(foe => ({ move, target: foe }))
@@ -52,7 +69,7 @@ export function moveOptions(position: Position, actor: Active): Option[] {
 // shortcut: Regenerator and Natural Cure show only on the next switch-in, and trapping is ignored, add them if the bot switches with this.
 function reserve(brought: Set<Member>, revealed: Set<Member | undefined>, team: Team): Option[] {
   const unseen = [...brought].filter(m => !revealed.has(m)).map((m): Active => (
-    { ...m, nick: m.species, slot: '', base: m.species, hp: 1, status: '', boosts: {}, firstTurn: true, stalled: false }
+    { ...m, nick: m.species, slot: '', base: m.species, hp: 1, status: '', boosts: {}, firstTurn: true, stalled: false, barred: [] }
   ))
   return [...team.bench, ...unseen].map(switchTo => ({ move: '', switchTo }))
 }
@@ -76,6 +93,8 @@ export function readDecisions(log: string[], spreads: Record<string, Spread> = {
   const pending = new Map<string, Omit<Decision, 'picked'>>()
   const acted = new Set<string>()
   const stalledOn = new Map<string, number>()
+  const limits = new Map<string, Limits>()
+  const limit = (key: string, change: Partial<Limits>) => limits.set(key, { ...limits.get(key) ?? FREE, ...change })
   const switches: Record<string, number> = {}
   const fielded: string[] = []
   const ejected = new Set<string>()
@@ -101,26 +120,29 @@ export function readDecisions(log: string[], spreads: Record<string, Spread> = {
 
   const team = (seat: Seat, side: Side): Team => {
     const slots = new Map(Object.entries(side.slots).map(([slot, nick]) => [nick, slot]))
-    const out: Team = { active: [], bench: [], conditions: new Set(side.conditions), megaUsed: mega.has(seat) }
+    const fainted = [...side.mons.values()].filter(m => m.fainted).length
+    const out: Team = { active: [], bench: [], conditions: new Set(side.conditions), megaUsed: mega.has(seat), fainted }
     for (const [nick, mon] of side.mons) {
       const member = memberOf(seat, mon.species)
       if (mon.fainted || !member) continue
       const key = `${seat}:${nick}`
       const forme = dex.species.get(mon.species)
       const slot = slots.get(nick) ?? ''
+      const item = items.get(key) ?? member.item
       out[slot ? 'active' : 'bench'].push({
         ...member,
         nick,
         slot,
         base: member.species,
         species: mon.species,
-        item: items.get(key) ?? member.item,
+        item,
         ability: forme.isMega ? forme.abilities[0] : member.ability,
         hp: mon.hp,
         status: mon.status,
         boosts: { ...mon.boosts },
         firstTurn: !acted.has(key),
         stalled: stalledOn.get(key) === turn - 1,
+        barred: slot ? barred({ item, moves: member.moves }, limits.get(key) ?? FREE) : [],
       })
     }
     return out
@@ -143,6 +165,7 @@ export function readDecisions(log: string[], spreads: Record<string, Spread> = {
     else {
       count('voluntary')
       pending.delete(key)
+      if (!open.options.some(o => o.move)) return skip('no move left to pick')
       const to = memberOf(seat, b.split(',')[0]!)?.species
       const picked = open.options.findIndex(o => o.switchTo?.base === to)
       if (picked < 0) return skip('switch target not an option')
@@ -186,16 +209,28 @@ export function readDecisions(log: string[], spreads: Record<string, Spread> = {
       else if (turn) leave(seat, sides[seat], parts)
       acted.delete(key)
       stalledOn.delete(key)
+      limits.delete(key)
     }
     else if (cmd === '-mega') {
       mega.add(seat)
     }
     else if (cmd === '-item') {
       items.set(key, gen.items.get(toID(b))?.name ?? b)
+      // Frisk only shows an item, every other line here hands over a new one.
+      if (!parts.some(p => p.includes('Frisk'))) limit(key, { locked: '' })
     }
     else if (cmd === '-enditem') {
       if (b.startsWith('Eject')) ejected.add(key)
       items.set(key, '')
+      limit(key, { locked: '' })
+    }
+    else if (cmd === '-start' || cmd === '-end') {
+      const on = cmd === '-start'
+      const effect = b.replace(/^move: /, '')
+      // The last move it used is the one Encore holds it to.
+      if (effect === 'Encore') limit(key, { encore: on ? limits.get(key)?.locked ?? '' : '' })
+      else if (effect === 'Taunt') limit(key, { taunted: on })
+      else if (effect === 'Disable') limit(key, { disabled: on ? c : '' })
     }
     else if (cmd === 'faint') {
       drop(key, 'fainted first')
@@ -210,6 +245,7 @@ export function readDecisions(log: string[], spreads: Record<string, Spread> = {
       const chosen = !parts.some(p => p.startsWith('[from]'))
       if (chosen) {
         acted.add(key)
+        limit(key, { locked: b })
         if (dex.moves.get(b).stallingMove) stalledOn.set(key, turn)
       }
       const open = pending.get(key)
@@ -218,6 +254,8 @@ export function readDecisions(log: string[], spreads: Record<string, Spread> = {
       if (!chosen) return skip('[from]')
       const own = open.options.filter(o => toID(o.move) === toID(b))
       if (!open.actor.moves.some(m => toID(m) === toID(b))) return skip('not among its moves')
+      // The game allowed it, so the tracking of the limits is off.
+      if (open.actor.barred.some(m => toID(m) === toID(b))) return skip('barred by the tracking')
       // The player chose a slot: whoever switched into it before the hit is not who they saw.
       const picked = own.find(o => !o.target || (c.slice(0, 2) !== seat && c[2] === o.target.slot))
       if (!picked) return skip('target not an option')
@@ -237,9 +275,19 @@ const fighting = (mon: Active, team: Team) => {
 
 function calcMon(mon: Active, team: Team) {
   const { name, ability } = fighting(mon, team)
-  const options = { level: 50, item: mon.item || undefined, ability, nature: mon.nature, evs: mon.sp, boosts: mon.boosts }
+  const options = { level: 50, item: mon.item || undefined, ability, nature: mon.nature, evs: mon.sp, boosts: mon.boosts, alliesFainted: team.fainted }
   const full = new Pokemon(gen, name, options)
   return mon.hp < 1 ? new Pokemon(gen, name, { ...options, curHP: Math.round(mon.hp * full.maxHP()) }) : full
+}
+
+// shortcut: Sucker Punch is rated as if it always worked, it fails when the target does not attack, model that if it is over-picked.
+// shortcut: Prankster and Gale Wings do not raise the priority here, add them if the priority features matter for them.
+/** A move's priority in this position: Grassy Glide gains one on Grassy Terrain when its user is on the ground. */
+function priorityOf(position: Pick<Position, 'terrain'>, [mon, team]: [Active, Team], name: string) {
+  const move = dex.moves.get(name)
+  if (move.id !== 'grassyglide' || position.terrain !== 'grassyterrain') return move.priority
+  const { name: forme, ability } = fighting(mon, team)
+  return Number(!dex.species.get(forme).types.includes('Flying') && ability !== 'Levitate' && mon.item !== 'Air Balloon')
 }
 
 /** Average damage of `move` as a fraction of the defender's full HP, as `damage()` in sim.ts rates it. */
@@ -251,7 +299,12 @@ export function damage(position: Pick<Position, 'weather' | 'terrain'>, attacker
       terrain: TERRAIN[position.terrain as keyof typeof TERRAIN],
     })
     const target = calcMon(...defender)
-    const [lo, hi] = calculate(gen, calcMon(...attacker), target, new Move(gen, move), field).range()
+    // The calculator knows neither: without the priority it lets Grassy Glide through Armor Tail.
+    const overrides = {
+      priority: priorityOf(position, attacker, move),
+      ...toID(move) === 'lastrespects' && { basePower: 50 * (1 + attacker[1].fainted) },
+    }
+    const [lo, hi] = calculate(gen, calcMon(...attacker), target, new Move(gen, move, { overrides }), field).range()
     return (lo + hi) / 2 / target.maxHP()
   }
   catch {
@@ -278,6 +331,10 @@ const meanSpeed = (team: Team) => {
 export type Habits = Record<string, number>
 export const habitKey = (species: string, move: string, firstTurn: boolean) => `${species}|${move}|${firstTurn ? 'first' : 'later'}`
 
+/** The strongest hit `attacker` has into `defender`, as a fraction of its full HP. */
+const bestDamage = (position: Position, attacker: [Active, Team], defender: [Active, Team]) =>
+  Math.max(0, ...attacker[0].moves.filter(m => dex.moves.get(m).category !== 'Status').map(m => damage(position, attacker, defender, m)))
+
 export function features(position: Position, actor: Active, { move: name, target }: Option, habits: Habits) {
   const { own, foe, trickRoom } = position
   const move = dex.moves.get(name)
@@ -290,6 +347,7 @@ export function features(position: Position, actor: Active, { move: name, target
     actionSpeed(speed(mon, team), mon.boosts.spe ?? 0, team.conditions.has('tailwind'), mon.status === 'par', trickRoom)
 
   const stall = !!move.stallingMove
+  const recoil = !!(move.recoil || move.hasCrashDamage || move.mindBlownRecoil)
   const tailwind = move.id === 'tailwind'
   const room = move.id === 'trickroom'
   const redirect = move.id === 'followme' || move.id === 'ragepowder'
@@ -300,6 +358,16 @@ export function features(position: Position, actor: Active, { move: name, target
   const heal = status && !!move.flags.heal
   const roomGood = room && !trickRoom && meanSpeed(own) < meanSpeed(foe)
   const rate = habits[habitKey(actor.base, name, actor.firstTurn)] ?? habits[habitKey('', name, actor.firstTurn)]
+  // What the target of a hit can do back, to the actor and to its partner.
+  const threats = aimed
+    ? [actor, ...own.active.filter(a => a !== actor)].map(mon => ({ dmg: bestDamage(position, [aimed, foe], [mon, own]), hp: mon.hp }))
+    : []
+  // Each foe's hardest hit into the actor, for the stalling move and for priority.
+  const blows = foe.active.map(f => ({ f, dmg: bestDamage(position, [f, foe], [actor, own]) }))
+  const killers = blows.filter(b => b.dmg >= actor.hp)
+  const knocksOut = (f: Active) => actor.moves.some(m => !actor.barred.includes(m) &&
+    dex.moves.get(m).category !== 'Status' && damage(position, [actor, own], [f, foe], m) >= f.hp)
+  const priority = priorityOf(position, [actor, own], name) > 0
   return {
     habit: Math.log(rate === undefined ? 0.25 : rate + 0.01),
     dmg: hits.reduce((sum, h) => sum + h.dmg, 0),
@@ -307,11 +375,24 @@ export function features(position: Position, actor: Active, { move: name, target
     targetHurt: aimed ? 1 - target.hp : 0,
     // shortcut: abilities and items that change Speed (Choice Scarf, Chlorophyll) are ignored, add them if `outspeeds` earns weight.
     outspeeds: aimed ? outspeeds(order(actor, own), order(target, foe)) : 0,
+    targetThreat: Math.min(1, Math.max(0, ...threats.map(t => t.dmg))),
+    targetKoThreat: Number(threats.some(t => t.dmg >= t.hp)),
+    targetFirstTurn: Number(!!aimed && aimed.firstTurn),
+    targetStalled: Number(!!aimed && aimed.stalled),
     spread: Number(spread && foe.active.length === 2),
-    priority: Number(move.priority > 0),
+    recoil: Number(recoil),
+    recoilLowHp: Number(recoil && actor.hp <= 1 / 3),
+    selfDrop: Number(Object.values(move.self?.boosts ?? {}).some(n => n < 0)),
+    priority: Number(priority),
+    priorityFinish: Number(priority && hits.some(h => h.dmg > 0 && h.dmg >= h.t.hp)),
+    priorityNeeded: Number(priority && !!aimed && killers.length > 0 && outspeeds(order(actor, own), order(aimed, foe)) === 0),
     protect: Number(stall),
-    protectThreatened: Number(stall && foe.active.some(f => f.moves.some(m =>
-      dex.moves.get(m).category !== 'Status' && damage(position, [f, foe], [actor, own], m) >= actor.hp))),
+    protectThreatened: Number(stall && killers.length > 0),
+    protectDanger: stall ? Math.min(1, Math.max(0, ...blows.map(b => b.dmg)) / actor.hp) : 0,
+    protectDouble: Number(stall && killers.length === 2),
+    protectFakeOut: Number(stall && foe.active.some(f => f.firstTurn && f.moves.some(m => toID(m) === 'fakeout'))),
+    protectFirstKo: Number(stall && killers.length > 0
+      && killers.every(({ f }) => outspeeds(order(actor, own), order(f, foe)) === 1 && knocksOut(f))),
     protectAgain: Number(stall && actor.stalled),
     fakeOutFirst: Number(move.id === 'fakeout' && actor.firstTurn),
     fakeOutLate: Number(move.id === 'fakeout' && !actor.firstTurn),
@@ -362,10 +443,6 @@ export function pairFeatures(a: Half, b: Half) {
 }
 interface PairSide { damaging: boolean, aim: string | undefined, ko: boolean, fakeOut: boolean, sets: boolean, stall: boolean, hitsPartner: boolean }
 export type PairFeature = keyof ReturnType<typeof pairFeatures>
-
-/** The strongest hit `attacker` has into `defender`, as a fraction of its full HP. */
-const bestDamage = (position: Position, attacker: [Active, Team], defender: [Active, Team]) =>
-  Math.max(0, ...attacker[0].moves.filter(m => dex.moves.get(m).category !== 'Status').map(m => damage(position, attacker, defender, m)))
 
 /** What a switch option adds to `features`; all 0 for a move. `rates` is how often each species switches out, '' all of them. */
 export function switchFeatures(position: Position, actor: Active, { switchTo }: Option, rates: Record<string, number>) {

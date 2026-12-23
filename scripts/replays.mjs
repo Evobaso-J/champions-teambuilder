@@ -1,9 +1,10 @@
 // Caches public Pokémon Showdown replays in .replays/, so each log is downloaded only once.
-// Usage: pnpm replays [pagesPerFormat=40]
+// Usage: pnpm replays [pagesPerFormat=40] [--bo3]   (--bo3: best-of-three only, what training reads)
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { BO3, SINGLE } from './regulation.mjs'
 
-export const FORMATS = ['gen9championsvgc2026regmd', 'gen9championsvgc2026regmdbo3']
+export const FORMATS = [SINGLE, BO3]
 const API = 'https://replay.pokemonshowdown.com'
 const CACHE = new URL('../.replays/', import.meta.url)
 
@@ -40,11 +41,11 @@ function readIndex(format) {
   return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : []
 }
 
-/** Lists the latest replays of both formats and saves the logs that are not on disk yet. */
-export async function download(pages = 40) {
-  const listed = await Promise.all(FORMATS.map(f => listReplays(f, pages)))
+/** Lists the latest replays of `formats` and saves the logs that are not on disk yet. */
+export async function download(pages = 40, formats = FORMATS) {
+  const listed = await Promise.all(formats.map(f => listReplays(f, pages)))
   const queue = []
-  for (const [i, format] of FORMATS.entries()) {
+  for (const [i, format] of formats.entries()) {
     mkdirSync(new URL(`${format}/`, CACHE), { recursive: true })
     const index = new Map(readIndex(format).map(r => [r.id, r]))
     for (const { id, rating, players, uploadtime } of listed[i]) {
@@ -61,7 +62,7 @@ export async function download(pages = 40) {
       const log = await get(`${API}/${id}.log`)
       if (!log) continue
       writeFileSync(logFile(format, id), log)
-      saved++
+      if (++saved % 500 === 0) console.log(`${saved} logs saved so far`)
     }
   }))
   console.log(`${saved} logs saved`)
@@ -74,4 +75,8 @@ export function readReplays(format) {
     .map(({ id, rating, players, uploadtime }) => ({ id, rating, players, uploadtime, log: readFileSync(logFile(format, id), 'utf8').split('\n') }))
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) await download(Number(process.argv[2] ?? 40))
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const args = process.argv.slice(2)
+  const pages = args.find(a => a !== '--bo3')
+  await download(Number(pages ?? 40), args.includes('--bo3') ? [BO3] : FORMATS)
+}

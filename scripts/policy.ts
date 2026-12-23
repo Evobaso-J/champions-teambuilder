@@ -1,6 +1,7 @@
 // Learns which move a player picks, given the position: a conditional logit over the options of every
 // move choice in the cached bo3 replays (pnpm replays). Writes the model to .replays/policy.json,
-// or with --save to shared/policy.json, the one the bot plays with. --pair (implied by --save) also
+// or with --save to the two files the bot plays with: the general weights to shared/policy.json and
+// this regulation's pick rates to shared/habits.json. --pair (implied by --save) also
 // fits the two choices of a side together and compares that with picking each alone.
 // With --series it compares it with a model that also knows the earlier games of the series.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
@@ -12,6 +13,7 @@ import { cacheKey, cached, sources } from './cache'
 import { fit, probabilities, standardErrors } from './fit'
 import { readRows, spreadsFile } from './policy-rows'
 import type { Row } from './policy-rows'
+import { BO3, SINGLE } from './regulation.mjs'
 import { readReplays } from './replays.mjs'
 
 /** `x` holds one row of features per option. */
@@ -42,7 +44,7 @@ function printSeconds() {
 
 const from = performance.now()
 const file = (path: string) => fileURLToPath(new URL(path, import.meta.url))
-const replays = readReplays('gen9championsvgc2026regmdbo3')
+const replays = readReplays(BO3)
 const flagged = [series && 'series', switching && 'switch'].filter(Boolean)
 const tag = ['rows', ...flagged].join('-')
 const key = cacheKey([
@@ -100,10 +102,14 @@ function weightTable(w: number[], errors: number[], shown: string[]) {
   })))
 }
 
-function save(out: string, w: number[], pair?: object) {
-  writeFileSync(new URL(`../${out}`, import.meta.url), JSON.stringify({ weights: Object.fromEntries(names.map((name, i) => [name, w[i]])), habits, switchHabits, pair }) + '\n')
+function write(out: string, data: object) {
+  writeFileSync(new URL(`../${out}`, import.meta.url), JSON.stringify(data) + '\n')
   console.log(`wrote ${out}`)
 }
+
+const named = (w: number[]) => Object.fromEntries(names.map((name, i) => [name, w[i]]))
+/** A candidate for .replays/, with the pick rates it was fitted with. */
+const save = (out: string, w: number[], pair?: object) => write(out, { weights: named(w), habits, switchHabits, pair })
 
 /** The current model against the one that also sees the earlier games of the series. */
 function seriesReport() {
@@ -253,5 +259,9 @@ const saving = process.argv.includes('--save')
 const pair = saving || process.argv.includes('--pair') ? pairModel() : undefined
 
 const flags = ['series', 'pair', 'switch'].filter(flag => process.argv.includes(`--${flag}`)).map(flag => `-${flag}`).join('')
-save(saving ? 'shared/policy.json' : `.replays/policy${flags}.json`, w, pair)
+if (saving) {
+  write('shared/policy.json', { weights: named(w), pair })
+  write('shared/habits.json', { format: SINGLE, habits })
+}
+else save(`.replays/policy${flags}.json`, w, pair)
 printSeconds()

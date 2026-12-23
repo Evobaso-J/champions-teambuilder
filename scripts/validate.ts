@@ -11,6 +11,7 @@ import { auc, bootstrap, compare, readSheet, score } from '../shared/sheets'
 import type { Row, Spread } from '../shared/sheets'
 import { playGame, playable, refused, settings } from '../shared/sim'
 import type { PolicyMode } from '../shared/sim'
+import { BO3 } from './regulation.mjs'
 import { readReplays } from './replays.mjs'
 import { parallel, serve } from './workers'
 
@@ -75,7 +76,7 @@ async function main() {
   const plan = (args[2] ?? 'all') as Mode
   const workers = Number(flag?.split('=')[1] ?? availableParallelism())
 
-  const eligible = readReplays('gen9championsvgc2026regmdbo3')
+  const eligible = readReplays(BO3)
     .flatMap(({ id, log }) => {
       const sheets = ['p1', 'p2'].map(p => log.find(l => l.startsWith(`|showteam|${p}|`))?.split('|').slice(3).join('|'))
       const winner = log.find(l => l.startsWith('|win|'))?.slice(5)

@@ -4,8 +4,8 @@
 // most used Pokémon. teams.json: the ten best tournament teams, the field of simulated games.
 import { writeFileSync } from 'node:fs'
 import calc from '@smogon/calc'
+import { NAME, PIKALYTICS, SINGLE } from './regulation.mjs'
 
-const FORMAT = 'gen9championsvgc2026regmd'
 const SITE = 'https://www.pikalytics.com/ai'
 const TOP = 40
 const TOP_TEAMS = 10
@@ -48,7 +48,7 @@ const cache = new Map()
 /** Everything one Pokémon's page says. */
 async function pokemon(name) {
   if (cache.has(name)) return cache.get(name)
-  const md = await page(`pokedex/${FORMAT}/${encodeURIComponent(name)}`)
+  const md = await page(`pokedex/${SINGLE}/${encodeURIComponent(name)}`)
   // "**Top on ladder**: Adamant nature (71.6%), 2 HP / 32 Atk / 32 Spe SP spread (37.5%), from in-game ranked data"
   const ladder = /\*\*Top on ladder\*\*: (\w+) nature \(([\d.]+)%\), (.+?) SP spread \(([\d.]+)%\)/.exec(md)
   const spread = { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 }
@@ -85,7 +85,7 @@ async function pokemon(name) {
   return data
 }
 
-const index = await page(`pokedex/${FORMAT}`)
+const index = await page(`pokedex/${SINGLE}`)
 const updated = /\*\*Data Updated\*\*: ([\d-]+)/.exec(index)?.[1] ?? ''
 const usage = table(index, '## Best 50 Pokemon by Usage')
   .map(([, name, pct, winRate]) => ({ name: named('species', name.replaceAll('*', '')), usage: Math.round(parseFloat(pct)), winRate: Math.round(parseFloat(winRate) * 10) / 10 }))
@@ -128,9 +128,9 @@ for (const t of top.slice(0, TOP_TEAMS)) {
 }
 
 const meta = {
-  format: 'Pokémon Champions VGC 2026 Reg M-D',
+  format: NAME,
   source: 'Pikalytics',
-  url: 'https://www.pikalytics.com/pokedex/gen9championsvgc2026regmd',
+  url: PIKALYTICS,
   updated,
   /** How many of the listed top tournament teams carry two or more Mega Stones. */
   doubleMega: { teams: megas.filter(n => n >= 2).length, of: megas.length },

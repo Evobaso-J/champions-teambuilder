@@ -1,7 +1,8 @@
 // Plays Champions doubles games between two teams with the Pokémon Showdown simulator.
 // Both sides are driven by the same bot, so a win rate compares teams, not players. The bot
 // weighs damage against what real players do with each Pokémon (shared/playbook.json), or, when
-// asked to, picks moves with the model of shared/policy.ts (shared/policy.json).
+// asked to, picks moves with the model of shared/policy.ts (shared/policy.json,
+// with this regulation's pick rates in shared/habits.json).
 // This file pulls in the whole simulator: load it with a dynamic import.
 // The rule takes policy.json for policy.ts, and its fix would merge the two imports.
 /* eslint-disable import/no-duplicates */
@@ -18,6 +19,7 @@ import { FORMAT, SINGLE_TARGET, dex, TERRAIN, WEATHER, calcName } from './showdo
 import weightsJson from './weights.json'
 import playbookJson from './playbook.json'
 import policyJson from './policy.json'
+import habitsJson from './habits.json'
 
 type Sim = Battle['sides'][number]['pokemon'][number]
 type Side = Battle['sides'][number]
@@ -66,10 +68,11 @@ const playbook: { switch: number, species: Record<string, Habits>, moves: Record
 /** The model of which move players pick, written by `pnpm policy --save`. */
 const model = policyJson as unknown as {
   weights: Record<PolicyFeature, number>
-  habits: PickRates
   /** For two Pokémon picking together: their own weights and what the pair does. */
   pair: { weights: Record<PolicyFeature, number>, together: Record<PairFeature, number> }
 }
+/** How often each species picks each move, as the model counted it in this regulation. */
+const pickRates: PickRates = habitsJson.habits
 /** `off`: the bot's own rules. `best`: the model's likeliest option. `sample`: one drawn with the model's odds. */
 export type PolicyMode = 'off' | 'sample' | 'best'
 export type GuideMode = 'off' | 'candidates' | 'opponent' | 'on' | 'random'
@@ -209,7 +212,7 @@ function policyOptions(battle: Battle, side: Side, me: Sim, req: ActiveRequest, 
     const n = req.moves.findIndex(m => m.id === toID(option.move))
     const m = req.moves[n]
     if (!m || !usable.includes(m) || (attacksOnly && dex.moves.get(m.id).category === 'Status')) return []
-    return [{ option, n, target: m.target, x: optionFeatures(position, actor, option, model.habits) }]
+    return [{ option, n, target: m.target, x: optionFeatures(position, actor, option, pickRates) }]
   })
   if (options.length) return options
 }

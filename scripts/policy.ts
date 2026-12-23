@@ -25,7 +25,7 @@ function habitRates(decisions: Decision[]): Habits {
   const chances: Record<string, number> = {}
   const picks: Record<string, number> = {}
   for (const { actor, options, picked } of decisions) {
-    for (const move of actor.moves) {
+    for (const move of actor.moves.filter(m => !actor.barred.includes(m))) {
       for (const species of [actor.base, '']) {
         const key = habitKey(species, move, actor.firstTurn)
         chances[key] = (chances[key] ?? 0) + 1

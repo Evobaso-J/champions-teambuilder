@@ -6,11 +6,11 @@ interface Simulation {
   total: number
   games: number
   wins: number
-  /** Games and wins against each team of the field, in the field's order, with the first games kept to watch. */
-  opponents: { games: number, wins: number, replays: Replay[] }[]
+  /** Games, wins (a tie is half a win) and ties against each team of the field, in the field's order, with the first games kept to watch. */
+  opponents: { games: number, wins: number, ties?: number, replays: Replay[] }[]
 }
 
-export interface Replay { game: number, won: boolean, seat: 'p1' | 'p2', log: string[] }
+export interface Replay { game: number, won: boolean, tied?: boolean, seat: 'p1' | 'p2', log: string[] }
 /** One game to play: which opponent, with which luck, from which seat, and whether to keep its log. */
 export interface Job { game: number, opponent: number, seed: number, swap: boolean, keep: boolean }
 /** How many games per opponent are kept to watch. */
@@ -18,7 +18,7 @@ const KEPT = 10
 /** Games run on this many threads at most: more starves the page on big machines and gains little. */
 const MAX_WORKERS = 8
 
-const empty = (): Simulation => ({ running: false, total: 0, games: 0, wins: 0, opponents: field.map(() => ({ games: 0, wins: 0, replays: [] })) })
+const empty = (): Simulation => ({ running: false, total: 0, games: 0, wins: 0, opponents: field.map(() => ({ games: 0, wins: 0, ties: 0, replays: [] })) })
 let run = 0
 let pool: Worker[] = []
 
@@ -96,9 +96,10 @@ export function useSimulation() {
       s.wins += result
       o.games++
       o.wins += result
+      if (result === 0.5) o.ties = (o.ties ?? 0) + 1
       if (!job.keep) return
       // markRaw: a log is hundreds of lines nobody edits, so it stays out of Vue's change tracking.
-      o.replays.push(markRaw({ game: job.game, won: result === 1, seat: job.swap ? 'p2' : 'p1', log }))
+      o.replays.push(markRaw({ game: job.game, won: result === 1, tied: result === 0.5, seat: job.swap ? 'p2' : 'p1', log }))
       o.replays.sort((a, b) => a.game - b.game)
     }
 

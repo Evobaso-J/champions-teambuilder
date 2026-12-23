@@ -1,16 +1,12 @@
 <script setup lang="ts">
 import playbook from '~~/shared/playbook.json'
-import { field, margin } from '~~/shared/field'
+import { field, margin, tally } from '~~/shared/field'
 import { readReplay, showdownReplay } from '~~/shared/replay'
 import type { ReplayEvent } from '~~/shared/replay'
-import type { Replay } from '~~/app/composables/useSimulation'
 
 const { t, te } = useI18n()
 const team = useTeam()
 const { state, start, reset } = useSimulation()
-
-// A result belongs to the team it was played with.
-watch(team, reset, { deep: true })
 
 const ready = computed(() => team.value.every(m => m.moves.length > 0))
 /** Every game between two top teams has one winner, so together they average exactly half. */
@@ -22,14 +18,39 @@ const target = average - TOLERANCE
 const rate = computed(() => (state.value.games ? state.value.wins / state.value.games : 0))
 const percent = computed(() => Math.round(100 * rate.value))
 const error = computed(() => Math.round(margin(rate.value, state.value.games)))
-/** The opponent whose kept games are open, and which of them is shown. */
-const watching = ref<{ title: string, replays: Replay[] } | null>(null)
+const low = computed(() => Math.max(0, percent.value - error.value))
+const high = computed(() => Math.min(100, percent.value + error.value))
+/** Above or below the target, and whether the interval leaves that open. */
+const reading = computed(() =>
+  `${percent.value >= target ? 'above' : 'below'}${low.value < target && high.value >= target ? 'Unsure' : 'Sure'}`)
+const caveat = ref(false)
+
+const rows = computed(() => field
+  .map((o, index) => ({ index, names: o.members.map(m => m.species).join(' · '), title: `${o.rank}. ${o.author} (${o.record})`, ...state.value.opponents[index]! }))
+  .filter(r => r.games > 0)
+  .sort((a, b) => a.wins / a.games - b.wins / b.games))
+type Result = { games: number, wins: number, ties?: number }
+/** Games as blocks: the won ones, then the tied, then the lost. */
+function blocks(row: Result) {
+  const { won, tied, lost } = tally(row)
+  return [...Array<string>(won).fill('won'), ...Array<string>(tied).fill('tied'), ...Array<string>(lost).fill('lost')]
+}
+/** Wins as people write them: a tie is half a win, "2,5". */
+const score = (row: Result) => t('winrate.score', { wins: row.wins.toLocaleString('it'), games: row.games })
+const standing = (row: Result) => (2 * row.wins < row.games ? 'behind' : 2 * row.wins > row.games ? 'ahead' : 'level')
+const TONE = {
+  behind: { box: 'border-error/40 bg-error/10', text: 'text-error' },
+  ahead: { box: 'border-success/40 bg-success/10', text: 'text-success' },
+  level: { box: 'border-accented bg-elevated/50', text: 'text-toned' },
+}
+
+/** The opponent whose kept games are open, by its place in the field, and which of them is shown. */
+const watching = ref(-1)
 const game = ref(0)
-const open = computed({ get: () => !!watching.value, set: (v) => { if (!v) watching.value = null } })
-const events = computed(() => {
-  const replay = watching.value?.replays[game.value]
-  return replay ? readReplay(replay.log, replay.seat) : []
-})
+// A new run or a changed team empties the result: the opponent then has no row, and the list comes back.
+const opp = computed(() => rows.value.find(r => r.index === watching.value))
+const replay = computed(() => opp.value?.replays[game.value])
+const events = computed(() => (replay.value ? readReplay(replay.value.log, replay.value.seat) : []))
 /** The sentence for an event. Kinds with a known cause, a target or a winner have a text of their own. */
 function sentence(e: ReplayEvent) {
   const key = e.kind === 'win'
@@ -52,9 +73,8 @@ const canOpen = !(window as Host).claude
 
 /** The game on show as a Showdown replay page, at an address of this browser's own. */
 function replayUrl() {
-  const replay = watching.value?.replays[game.value]
-  if (!replay) return
-  const data = showdownReplay(replay.log, replay.seat, t('replay.you'), t('replay.foe'))
+  if (!replay.value) return
+  const data = showdownReplay(replay.value.log, replay.value.seat, t('replay.you'), t('replay.foe'))
   return { data, url: URL.createObjectURL(new Blob([data], { type: 'text/html' })) }
 }
 
@@ -72,7 +92,7 @@ async function exportReplay() {
   const page = replayUrl()
   if (!page) return
   const { data, url } = page
-  const filename = `replay-${watching.value!.title.replace(/[^\w]+/g, '-').replace(/^-|-$/g, '')}-${game.value + 1}.html`
+  const filename = `replay-${opp.value!.title.replace(/[^\w]+/g, '-').replace(/^-|-$/g, '')}-${game.value + 1}.html`
   try {
     // Inside a Claude artifact a page cannot start a download itself: the host saves the file.
     const downloads = await (window as Host).claude?.use?.('downloads')
@@ -92,30 +112,196 @@ async function exportReplay() {
   }
 }
 
-function watch10(row: { title: string, replays: Replay[] }) {
+const root = ref<HTMLElement>()
+/** Swaps the list of opponents for one opponent's games, or back, and takes focus along. */
+async function show(index: number) {
+  const from = watching.value
   game.value = 0
   exported.value = ''
-  watching.value = row
+  watching.value = index
+  await nextTick()
+  if (index >= 0) {
+    window.scrollTo(0, 0)
+    focusHeading(root.value!)
+  }
+  // Back on the list, focus returns to the opponent that was open, which also scrolls it into view.
+  else root.value?.querySelector<HTMLElement>(`[data-opponent="${from}"]`)?.focus()
 }
 
-const rows = computed(() => field
-  .map((o, i) => ({ names: o.members.map(m => m.species).join(', '), title: `${o.rank}. ${o.author} (${o.record})`, ...state.value.opponents[i]! }))
-  .filter(r => r.games > 0)
-  .sort((a, b) => a.wins / a.games - b.wins / b.games))
+// A new run or a changed team empties the result: the open replay goes with it, so a later run does not reopen it.
+watch(() => state.value.games, (games) => {
+  if (!games) watching.value = -1
+})
 </script>
 
 <template>
-  <div class="space-y-4">
-    <UAlert
-      color="warning"
-      variant="subtle"
-      icon="i-lucide-flask-conical"
-      :title="t('winrate.experimental')"
-      :description="t('winrate.caveat', { games: playbook.games })"
-    />
-    <p class="text-sm text-muted">
-      {{ t('winrate.intro', { teams: field.length }) }}
+  <!-- One opponent's games, in place of the screen. -->
+  <div
+    v-if="opp"
+    ref="root"
+    class="space-y-3"
+  >
+    <UButton
+      color="neutral"
+      variant="outline"
+      icon="i-lucide-chevron-left"
+      class="min-h-11"
+      @click="show(-1)"
+    >
+      {{ t('winrate.back') }}
+    </UButton>
+    <div>
+      <div class="flex items-baseline justify-between gap-2">
+        <h2 class="font-semibold">
+          {{ opp.title }}
+        </h2>
+        <span
+          class="whitespace-nowrap font-semibold tabular-nums"
+          :class="TONE[standing(opp)].text"
+        >{{ score(opp) }} · {{ t(`winrate.${standing(opp)}`) }}</span>
+      </div>
+      <p class="mt-0.5 text-xs leading-[18px] text-toned">
+        {{ opp.names }}
+      </p>
+    </div>
+    <p
+      v-if="!opp.replays.length"
+      class="text-sm text-muted"
+    >
+      {{ t('winrate.noReplays') }}
     </p>
+    <template v-else>
+      <p class="text-[13px] leading-[18px] text-toned">
+        {{ t('winrate.watchHint') }}
+      </p>
+      <div
+        class="flex flex-wrap gap-1.5"
+        role="group"
+        :aria-label="t('winrate.games')"
+      >
+        <UButton
+          v-for="(kept, i) in opp.replays"
+          :key="i"
+          :color="kept.tied ? 'neutral' : kept.won ? 'success' : 'error'"
+          :variant="i === game ? 'solid' : 'subtle'"
+          class="min-h-11 font-semibold tabular-nums"
+          :aria-pressed="i === game"
+          @click="game = i"
+        >
+          {{ i + 1 }} {{ t(kept.tied ? 'winrate.tied' : kept.won ? 'winrate.won' : 'winrate.lost') }}
+        </UButton>
+      </div>
+      <div class="flex gap-2">
+        <UButton
+          v-if="canOpen"
+          icon="i-lucide-external-link"
+          class="min-h-11 flex-1 justify-center"
+          @click="openReplay"
+        >
+          {{ t('winrate.open') }}
+        </UButton>
+        <UButton
+          color="neutral"
+          variant="outline"
+          icon="i-lucide-download"
+          class="min-h-11 flex-1 justify-center"
+          @click="exportReplay"
+        >
+          {{ t('winrate.export') }}
+        </UButton>
+      </div>
+      <p class="text-xs text-muted">
+        {{ t(canOpen ? 'winrate.openHint' : 'winrate.exportHint') }}
+      </p>
+      <p
+        v-if="exported"
+        class="text-xs"
+        :class="exported === 'saved' ? 'text-success' : 'text-error'"
+        role="status"
+      >
+        {{ t(`winrate.${exported}`) }}
+      </p>
+      <ol class="space-y-1 rounded-lg border border-default px-3 pb-3 pt-1 text-sm">
+        <li
+          v-for="(e, i) in events"
+          :key="i"
+          :class="e.kind === 'turn' || e.kind === 'win'
+            ? 'pt-2 font-semibold'
+            : e.detail ? 'pl-4 text-xs text-muted' : e.mine ? 'border-l-2 border-primary pl-1.5 text-primary' : 'pl-2'"
+        >
+          {{ sentence(e) }}
+        </li>
+      </ol>
+    </template>
+  </div>
+
+  <div
+    v-else
+    ref="root"
+    class="space-y-3"
+  >
+    <ScreenHead
+      :title="t('nav.winrate')"
+      :verdict="state.games
+        ? t('winrate.verdict', { percent, margin: error, games: state.games, target })
+        : state.running ? t('winrate.progress', { games: 0, total: state.total }) : t('winrate.verdictNone')"
+      :count="state.games ? `${percent}%` : '–'"
+      :bad="state.games > 0 && percent < target"
+    />
+
+    <div
+      v-if="state.games"
+      class="space-y-2.5 rounded-lg border border-default px-3 py-3.5"
+      aria-live="polite"
+    >
+      <p class="flex flex-wrap items-baseline gap-2">
+        <span class="text-[56px] font-bold leading-[56px] tracking-tight tabular-nums">{{ percent }}%</span>
+        <span class="text-xl text-toned">± {{ error }}</span>
+        <span class="ml-auto text-xs text-toned">{{ t('winrate.played', { n: state.games }) }}</span>
+      </p>
+      <p class="font-medium">
+        {{ t(`winrate.${reading}`, { target }) }}
+      </p>
+      <!-- Drawn from the three numbers the list below states in words. -->
+      <div
+        aria-hidden="true"
+        class="relative h-7"
+      >
+        <div class="absolute inset-x-0 top-2 h-3 rounded-full bg-accented/60" />
+        <div
+          class="absolute top-2 h-3 rounded-full bg-red-300"
+          :style="{ left: `${low}%`, width: `${high - low}%` }"
+        />
+        <div
+          class="absolute inset-y-0 border-l-2 border-dashed border-(--ui-text-toned)"
+          :style="{ left: `${target}%` }"
+        />
+        <div
+          class="absolute top-[3px] -ml-0.5 h-[22px] w-1 rounded-sm bg-inverted"
+          :style="{ left: `${percent}%` }"
+        />
+      </div>
+      <ul class="space-y-0.5 text-xs text-toned">
+        <li>
+          <span
+            aria-hidden="true"
+            class="mr-1.5 inline-block h-2.5 w-1 bg-inverted"
+          />{{ t('winrate.legendRate', { percent }) }}
+        </li>
+        <li>
+          <span
+            aria-hidden="true"
+            class="mr-1.5 inline-block size-2.5 bg-red-300"
+          />{{ t('winrate.legendMargin', { low, high }) }}
+        </li>
+        <li>
+          <span
+            aria-hidden="true"
+            class="mr-2 inline-block h-2.5 border-l-2 border-dashed border-(--ui-text-toned)"
+          />{{ t('winrate.legendTarget', { target, average }) }}
+        </li>
+      </ul>
+    </div>
 
     <p
       v-if="!ready"
@@ -124,171 +310,125 @@ const rows = computed(() => field
       {{ t('winrate.needMoves') }}
     </p>
     <div
-      v-else
-      class="flex flex-wrap gap-2"
+      v-else-if="state.running"
+      class="space-y-2"
     >
-      <UButton
-        v-if="state.running"
-        color="neutral"
-        variant="subtle"
-        icon="i-lucide-square"
-        @click="reset"
-      >
-        {{ t('winrate.stop') }}
-      </UButton>
-      <template v-else>
-        <UButton
-          icon="i-lucide-play"
-          @click="start(30)"
+      <div class="flex items-center gap-2.5">
+        <p
+          role="status"
+          class="flex-1 text-[13px] leading-[18px]"
         >
-          {{ t('winrate.quick') }}
-        </UButton>
+          {{ t('winrate.running', { games: state.games, total: state.total }) }}
+        </p>
         <UButton
           color="neutral"
           variant="subtle"
-          icon="i-lucide-play"
-          @click="start(100)"
+          icon="i-lucide-square"
+          class="min-h-11"
+          @click="reset"
         >
-          {{ t('winrate.precise') }}
+          {{ t('winrate.stop') }}
         </UButton>
-      </template>
+      </div>
+      <UProgress
+        :model-value="state.games"
+        :max="state.total"
+        :aria-label="t('winrate.progress', { games: state.games, total: state.total })"
+      />
     </div>
-
-    <UProgress
-      v-if="state.running"
-      :model-value="state.games"
-      :max="state.total"
-      :aria-label="t('winrate.progress', { games: state.games, total: state.total })"
-    />
-
     <div
-      v-if="state.games"
-      class="space-y-3"
-      aria-live="polite"
+      v-else
+      class="flex gap-2"
     >
-      <div class="rounded-lg border border-default p-4">
-        <p class="text-4xl font-bold tabular-nums">
-          {{ percent }}% <span class="text-lg font-normal text-muted">± {{ error }}</span>
-        </p>
-        <p class="text-sm text-muted">
-          {{ t('winrate.progress', { games: state.games, total: state.total }) }}
-        </p>
-      </div>
-      <dl class="grid grid-cols-2 gap-2 text-center text-sm">
-        <div class="rounded-lg bg-elevated/40 p-2">
-          <dt class="text-xs text-muted">
-            {{ t('winrate.average') }}
-          </dt>
-          <dd class="font-semibold tabular-nums">
-            {{ average }}%
-          </dd>
-        </div>
-        <div class="rounded-lg bg-elevated/40 p-2">
-          <dt class="text-xs text-muted">
-            {{ t('winrate.target') }}
-          </dt>
-          <dd class="font-semibold tabular-nums">
-            {{ target }}%
-          </dd>
-        </div>
-      </dl>
-
-      <div v-if="rows.length">
-        <h3 class="mb-1 font-medium">
-          {{ t('winrate.matchups') }}
-        </h3>
-        <ul class="divide-y divide-default text-sm">
-          <li
-            v-for="row in rows"
-            :key="row.title"
-            class="flex items-start justify-between gap-3 py-2"
-          >
-            <span class="min-w-0">
-              <span class="block font-medium">{{ row.title }}</span>
-              <span class="block text-muted">{{ row.names }}</span>
-            </span>
-            <span class="shrink-0 text-right tabular-nums">
-              <strong :class="row.wins / row.games < 0.4 ? 'text-error' : ''">{{ Math.round(100 * row.wins / row.games) }}%</strong>
-              <span class="block text-xs text-dimmed">{{ t('winrate.of', { games: row.games }) }}</span>
-              <UButton
-                size="xs"
-                color="neutral"
-                variant="subtle"
-                icon="i-lucide-eye"
-                class="mt-1"
-                @click="watch10(row)"
-              >
-                {{ t('winrate.watch') }}
-              </UButton>
-            </span>
-          </li>
-        </ul>
-      </div>
+      <UButton
+        icon="i-lucide-play"
+        class="min-h-11 flex-1 justify-center"
+        @click="start(30)"
+      >
+        {{ t('winrate.quick') }}
+      </UButton>
+      <UButton
+        color="neutral"
+        variant="outline"
+        icon="i-lucide-play"
+        class="min-h-11 flex-1 justify-center"
+        @click="start(100)"
+      >
+        {{ t('winrate.precise') }}
+      </UButton>
     </div>
 
-    <UModal
-      v-model:open="open"
-      :title="watching?.title"
-      :description="t('winrate.watchHint')"
-    >
-      <template #body>
-        <div
-          class="mb-3 flex flex-wrap gap-1"
-          role="group"
-          :aria-label="t('winrate.games')"
+    <template v-if="rows.length">
+      <h3 class="pt-1 font-semibold">
+        {{ t('winrate.matchups') }}
+      </h3>
+      <ul class="grid grid-cols-5 gap-1.5">
+        <li
+          v-for="row in rows"
+          :key="row.index"
+          class="flex"
         >
-          <UButton
-            v-for="(replay, i) in watching?.replays"
-            :key="i"
-            size="sm"
-            :color="replay.won ? 'success' : 'error'"
-            :variant="i === game ? 'solid' : 'subtle'"
-            :aria-pressed="i === game"
-            @click="game = i"
+          <button
+            type="button"
+            class="flex min-h-[76px] min-w-0 flex-1 flex-col items-center justify-between gap-1.5 rounded-lg border px-0.5 py-2 text-xs font-semibold leading-[14px]"
+            :class="TONE[standing(row)].box"
+            :aria-label="t(tally(row).tied ? 'winrate.opponentTied' : 'winrate.opponent', { title: row.title, ...tally(row) })"
+            :data-opponent="row.index"
+            @click="show(row.index)"
           >
-            {{ i + 1 }} {{ t(replay.won ? 'winrate.won' : 'winrate.lost') }}
-          </UButton>
-        </div>
-        <div class="mb-3 space-y-1">
-          <div class="flex flex-wrap gap-2">
-            <UButton
-              v-if="canOpen"
-              icon="i-lucide-external-link"
-              @click="openReplay"
-            >
-              {{ t('winrate.open') }}
-            </UButton>
-            <UButton
-              color="neutral"
-              variant="subtle"
-              icon="i-lucide-download"
-              @click="exportReplay"
-            >
-              {{ t('winrate.export') }}
-            </UButton>
-          </div>
-          <p class="text-xs text-muted">
-            {{ t(canOpen ? 'winrate.openHint' : 'winrate.exportHint') }}
-          </p>
-          <p
-            v-if="exported"
-            class="text-xs"
-            :class="exported === 'saved' ? 'text-success' : 'text-error'"
-            role="status"
-          >
-            {{ t(`winrate.${exported}`) }}
-          </p>
-        </div>
-        <ol class="space-y-1 text-sm">
-          <li
-            v-for="(e, i) in events"
-            :key="i"
-            :class="e.kind === 'turn' || e.kind === 'win' ? 'pt-2 font-semibold' : e.detail ? 'pl-4 text-xs text-muted' : e.mine ? 'text-primary' : ''"
-          >
-            {{ sentence(e) }}
-          </li>
-        </ol>
-      </template>
-    </UModal>
+            <span>{{ field[row.index]!.rank }}.</span>
+            <span class="flex flex-wrap justify-center gap-0.5">
+              <span
+                v-for="(result, i) in blocks(row)"
+                :key="i"
+                class="size-2.5 rounded-xs"
+                :class="`game-${result}`"
+              />
+            </span>
+            <span class="tabular-nums">{{ score(row) }}</span>
+          </button>
+        </li>
+      </ul>
+      <p
+        aria-hidden="true"
+        class="flex gap-4 text-xs text-toned"
+      >
+        <span class="flex items-center gap-1.5"><span class="game-won size-2.5 rounded-xs" />{{ t('winrate.won') }}</span>
+        <span
+          v-if="state.opponents.some(o => o.ties)"
+          class="flex items-center gap-1.5"
+        ><span class="game-tied size-2.5 rounded-xs" />{{ t('winrate.tied') }}</span>
+        <span class="flex items-center gap-1.5"><span class="game-lost size-2.5 rounded-xs" />{{ t('winrate.lost') }}</span>
+      </p>
+    </template>
+
+    <div class="rounded-lg border border-warning/40 bg-warning/10 text-warning">
+      <button
+        type="button"
+        class="flex min-h-11 w-full items-center gap-2 px-3 text-left text-[13px] font-semibold -outline-offset-2"
+        :aria-expanded="caveat"
+        @click="caveat = !caveat"
+      >
+        <UIcon
+          name="i-lucide-flask-conical"
+          class="size-4 shrink-0"
+        />
+        <span class="flex-1">{{ t('winrate.experimental') }}</span>
+        <UIcon
+          name="i-lucide-chevron-down"
+          class="size-4 shrink-0"
+          :class="{ 'rotate-180': caveat }"
+        />
+      </button>
+      <p
+        v-if="caveat"
+        class="px-3 pb-3 text-xs leading-[18px]"
+      >
+        {{ t('winrate.caveat', { games: playbook.games }) }}
+      </p>
+    </div>
+    <p class="text-xs text-muted">
+      {{ t('winrate.intro', { teams: field.length }) }}
+    </p>
   </div>
 </template>

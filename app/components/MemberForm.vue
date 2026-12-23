@@ -21,6 +21,12 @@ const abilities = computed(() => {
   return known.length ? known : ABILITIES
 })
 
+/** Moves are kept without holes: one picked in a later box goes after the last move there is. */
+function setMove(slot: number, move?: string | null) {
+  if (move) m.value.moves[Math.min(slot, m.value.moves.length)] = move
+  else m.value.moves.splice(slot, 1)
+}
+
 function setSpecies(species: string) {
   m.value.species = species
   m.value.ability = emptyMember(species).ability
@@ -89,7 +95,7 @@ function setSpecies(species: string) {
           virtualize
           clear
           class="w-full"
-          @update:model-value="$event ? (m.moves[i - 1] = $event) : m.moves.splice(i - 1, 1)"
+          @update:model-value="setMove(i - 1, $event)"
         />
       </div>
     </fieldset>

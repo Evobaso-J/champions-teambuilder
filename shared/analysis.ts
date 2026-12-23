@@ -123,6 +123,9 @@ export interface Matchup {
   danger: Hit | null
   /** Members the threat knocks out in one blow even on its lowest damage roll. */
   kos: string[]
+  /** Each member's best hit into the threat, and the threat's best hit into each member, in team order. */
+  outgoing: (Hit | null)[]
+  incoming: (Hit | null)[]
 }
 
 export function matchups(team: Member[], threats: Threat[]): Matchup[] {
@@ -130,11 +133,14 @@ export function matchups(team: Member[], threats: Threat[]): Matchup[] {
   return threats.map((threat) => {
     const foe = threatMember(threat)
     const incoming = team.map(m => bestHit(foe, m))
+    const outgoing = team.map(m => bestHit(m, foe))
     return {
       threat,
-      answer: pick(team.map(m => bestHit(m, foe))),
+      answer: pick(outgoing),
       danger: pick(incoming),
       kos: incoming.filter(h => h && h.min >= 100).map(h => h!.defender),
+      outgoing,
+      incoming,
     }
   })
 }

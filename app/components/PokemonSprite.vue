@@ -2,6 +2,7 @@
 import { toID } from '@smogon/calc'
 import ids from '~~/shared/sprites.json'
 
+/** The caller sets the size with a class: `size-10`. */
 const props = defineProps<{ species: string }>()
 
 /** Columns of public/sprites.webp, as scripts/sprite-sheet.py lays it out. */
@@ -23,7 +24,7 @@ const style = computed(() => {
 <template>
   <span
     aria-hidden="true"
-    class="block size-12 shrink-0 [image-rendering:pixelated]"
+    class="block shrink-0 [image-rendering:pixelated]"
     :style="style"
   />
 </template>

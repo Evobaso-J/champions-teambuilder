@@ -15,7 +15,7 @@ export default defineNuxtConfig({
     head: {
       title: 'Champions Team Builder',
       htmlAttrs: { lang: 'it' },
-      meta: [{ name: 'viewport', content: 'width=device-width, initial-scale=1' }],
+      meta: [{ name: 'viewport', content: 'width=device-width, initial-scale=1, viewport-fit=cover' }],
     },
   },
   router: { options: { hashMode: demo } },

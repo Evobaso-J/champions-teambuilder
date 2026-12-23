@@ -13,7 +13,12 @@
     "edit": "Modifica {name}",
     "noItem": "Nessuno strumento",
     "noMoves": "Nessuna mossa",
-    "illegal": "Non può imparare: {moves}"
+    "illegal": "Non può imparare: {moves}",
+    "count": "{n} / 6",
+    "editShort": "Modifica",
+    "removeShort": "Rimuovi",
+    "hint": "Tocca un Pokémon per strumento, abilità e mosse.",
+    "warning": "mosse non valide"
   },
   "import": {
     "title": "Importa un team",
@@ -32,7 +37,6 @@
     "move": "Mossa {n}",
     "points": "Punti statistica",
     "used": "{used} / {total} usati",
-    "stats": "Statistiche finali",
     "search": "Cerca…",
     "done": "Fatto",
     "legality": "Mosse e abilità mostrate sono quelle che questo Pokémon può avere in Champions."
@@ -45,15 +49,8 @@
     "spd": "DifSp",
     "spe": "Vel"
   },
-  "tabs": {
-    "threats": "Minacce",
-    "winrate": "Win rate",
-    "types": "Tipi",
-    "roles": "Ruoli",
-    "speed": "Velocità"
-  },
   "threats": {
-    "intro": "I {n} Pokémon più usati. Ogni minaccia ha strumento, abilità, natura e punti statistica più comuni, secondo Pikalytics.",
+    "intro": "I {n} Pokémon più usati. Ogni minaccia ha strumento, abilità, natura e punti statistica più comuni, secondo Pikalytics. Tocca una riga per i dettagli.",
     "usage": "nel {pct}% dei team · vince il {win}%",
     "answer": "Il tuo colpo migliore",
     "answerHint": "sul suo set più comune",
@@ -62,15 +59,42 @@
     "hit": "{attacker}: {move} su {defender}",
     "none": "Nessuna mossa d'attacco",
     "noAnswer": "Nessuna risposta solida",
-    "kos": "KO sicuro in un colpo: {names}",
-    "summary": "{weak} minacce senza una risposta solida, {ko} con un KO sicuro in un colpo.",
-    "build": "{nature}, {spread}: la distribuzione più comune, usata nel {share}% dei casi"
+    "build": "{nature}, {spread}: la distribuzione più comune, usata nel {share}% dei casi",
+    "verdict": "{ko} con KO sicuro in un colpo, {weak} senza una risposta solida",
+    "sort": "Ordine",
+    "sortUsage": "Più usate",
+    "sortDanger": "Più pericolose",
+    "outcome": "Esito",
+    "threat": "Minaccia",
+    "weak": "No risp.",
+    "ok": "OK",
+    "koCount": "{n} KO",
+    "ko": "KO",
+    "legend": "Ogni casella: danno massimo del colpo migliore della minaccia su quel tuo Pokémon, in % dei suoi PS. Più scura, più fa male. «KO» è un KO sicuro in un colpo.",
+    "oneShot": "KO in un colpo",
+    "set": "Set più comune",
+    "perMember": "Contro ogni tuo",
+    "takes": "Subisce",
+    "deals": "Infligge"
   },
   "types": {
     "intro": "Quanto danno subisce ogni Pokémon da ciascun tipo. Le immunità date dalle abilità sono incluse.",
     "type": "Tipo",
     "weak": "Deboli",
-    "resist": "Resist."
+    "resist": "Resist.",
+    "verdict": "Più deboli che resistenti a {types}",
+    "verdictNone": "Nessun tipo con più deboli che resistenti",
+    "exposed": "Più deboli che resistenti ({n})",
+    "even": "Deboli e resistenti alla pari ({n})",
+    "safe": "Più resistenti che deboli ({n})",
+    "showAll": "Mostra tutti i {n} tipi",
+    "hide": "Nascondi i {n} tipi più resistenti che deboli",
+    "legend": "Legenda",
+    "x4": "quadruplo",
+    "x2": "doppio",
+    "half": "metà",
+    "quarter": "un quarto",
+    "immune": "immune"
   },
   "roles": {
     "intro": "Gli strumenti tattici più comuni nelle Doubles e chi li porta nel tuo team.",
@@ -83,12 +107,27 @@
     "priority": "Attacchi con priorità",
     "spread": "Attacchi ad area",
     "intimidate": "Intimidate",
-    "field": "Meteo o terreno"
+    "field": "Meteo o terreno",
+    "verdict": "Mancano: {names}",
+    "verdictNone": "Tutti i ruoli coperti",
+    "missingTitle": "Manca · {n}",
+    "presentTitle": "Nel team · {n}",
+    "count": "{n} su {total}"
   },
   "speed": {
-    "intro": "Chi attacca prima. Le minacce hanno natura e punti statistica più comuni.",
+    "intro": "Chi attacca prima. Le minacce hanno natura e punti statistica più comuni. Lo spazio tra due righe è proporzionale alla differenza di velocità.",
     "trickRoom": "Trick Room",
-    "yours": "tuo"
+    "yours": "tuo",
+    "verdict": "Nessuna minaccia più veloce di tutto il team | 1 minaccia più veloce di tutto il team | {n} minacce più veloci di tutto il team",
+    "on": "attivo: ordine invertito",
+    "off": "non attivo",
+    "threats": "Minacce",
+    "mine": "Il tuo team",
+    "first": "Attacca prima: i più veloci",
+    "firstTrickRoom": "Attacca prima: i più lenti",
+    "last": "Attacca per ultimo",
+    "gap": "{n} punti",
+    "tie": "pari"
   },
   "advice": {
     "heading": "Consigli dell'AI",
@@ -108,14 +147,10 @@
     "precise": "100 partite",
     "stop": "Ferma",
     "progress": "{games} partite su {total}",
-    "average": "Media dei top 10",
-    "target": "Media meno 3 punti",
     "matchups": "Contro ogni team, dal peggiore",
-    "of": "su {games}",
     "caveat": "Entrambi i team sono guidati dallo stesso bot. Sceglie lead e cambi con la frequenza misurata su {games} replay reali di Showdown. A ogni turno prova nel simulatore di Showdown ogni mossa su ogni bersaglio, tre volte, e guarda due turni avanti. Ogni partita richiede alcuni secondi di calcolo. Con poche partite il margine d'errore è largo: leggi i transcript più del numero.",
     "experimental": "Sperimentale: non usarlo ancora per decidere",
-    "watch": "Partite",
-    "watchHint": "Le prime 10 partite simulate contro questo team. In rosso le azioni dei tuoi Pokémon.",
+    "watchHint": "Le prime 10 partite simulate contro questo team. In rosso, con una barra a sinistra, le azioni dei tuoi Pokémon.",
     "games": "Partite",
     "won": "vinta",
     "lost": "persa",
@@ -125,7 +160,27 @@
     "failed": "Salvataggio non riuscito o annullato.",
     "open": "Apri in Showdown",
     "openHint": "Apre la partita animata nel visualizzatore di Showdown, in una nuova scheda. Serve la connessione.",
-    "blocked": "Il browser ha bloccato la nuova scheda: consenti i popup per questo sito, oppure scarica il file."
+    "blocked": "Il browser ha bloccato la nuova scheda: consenti i popup per questo sito, oppure scarica il file.",
+    "verdict": "{percent}% ±{margin} su {games} partite, obiettivo {target}%",
+    "verdictNone": "Nessuna simulazione ancora: avviane una qui sotto.",
+    "played": "{n} partite",
+    "aboveSure": "Sopra l'obiettivo del {target}%.",
+    "belowSure": "Sotto l'obiettivo del {target}%.",
+    "aboveUnsure": "Sopra l'obiettivo del {target}%, ma il margine d'errore lo attraversa: servono più partite.",
+    "belowUnsure": "Sotto l'obiettivo del {target}%, ma il margine d'errore lo attraversa: servono più partite.",
+    "legendRate": "Il tuo win rate: {percent}%",
+    "legendMargin": "Margine d'errore: da {low}% a {high}%",
+    "legendTarget": "Obiettivo {target}%: media dei top 10 ({average}%) meno 3 punti",
+    "running": "Simulazione in corso: {games} partite su {total}.",
+    "score": "{wins} su {games}",
+    "opponent": "{title}: vinte {won}, perse {lost}. Apri le partite.",
+    "back": "Tutti i team",
+    "ahead": "in vantaggio",
+    "behind": "in svantaggio",
+    "level": "in parità",
+    "noReplays": "Nessuna partita salvata contro questo team.",
+    "opponentTied": "{title}: vinte {won}, pari {tied}, perse {lost}. Apri le partite.",
+    "tied": "pari"
   },
   "replay": {
     "turn": "Turno {what}",
@@ -186,6 +241,50 @@
       "psn": "veleno",
       "tox": "iperavvelenamento",
       "frz": "congelamento"
+    }
+  },
+  "nav": {
+    "label": "Sezioni",
+    "team": "Team",
+    "threats": "Minacce",
+    "winrate": "Win rate",
+    "types": "Tipi",
+    "roles": "Ruoli",
+    "speed": "Velocità",
+    "advice": "Consigli",
+    "empty": "Aggiungi almeno un Pokémon per vedere questa analisi.",
+    "toTeam": "Vai al team"
+  },
+  "problems": {
+    "heading": "Da sistemare",
+    "intro": "Nessun problema grave trovato nelle analisi. | 1 problema trovato nelle analisi. | {n} problemi trovati nelle analisi: il più grave di ognuna.",
+    "open": "Apri {where}",
+    "good": "Regge:",
+    "goodText": "hai una risposta solida a tutte le {n} minacce.",
+    "noAnswer": {
+      "title": "1 minaccia su {total} senza una risposta solida | {n} minacce su {total} senza una risposta solida",
+      "detail": "{names}: il tuo colpo migliore toglie meno di metà dei PS."
+    },
+    "ko": {
+      "title": "1 minaccia su {total} ha un KO sicuro in un colpo | {n} minacce su {total} hanno un KO sicuro in un colpo",
+      "detail": "{name} (nel {usage}% dei team) mette KO {kos} dei tuoi. Il più esposto è {exposed}: va KO contro {count} delle {total} minacce."
+    },
+    "type": {
+      "title": "{weak} Pokémon deboli a {type}, nessuno resiste | {weak} Pokémon deboli a {type}, solo 1 resiste | {weak} Pokémon deboli a {type}, solo {n} resistono",
+      "detail": "{members}."
+    },
+    "roles": {
+      "title": "Manca 1 ruolo su {total} | Mancano {n} ruoli su {total}",
+      "detail": "{names}."
+    },
+    "speed": {
+      "title": "1 minaccia è più veloce di tutto il tuo team | {n} minacce sono più veloci di tutto il tuo team",
+      "detail": "{names}. Il tuo più veloce è {name}, {speed}."
+    },
+    "winrate": {
+      "title": "Vinte {won}, perse {lost} su {games} contro {title}",
+      "detail": "{names}. Solo 1 partita: campione piccolo. | {names}. Solo {n} partite: campione piccolo.",
+      "titleTied": "Vinte {won}, pari {tied}, perse {lost} su {games} contro {title}"
     }
   }
 }

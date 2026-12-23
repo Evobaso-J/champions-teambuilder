@@ -1,2 +1,41 @@
 @import "tailwindcss";
 @import "@nuxt/ui";
+
+/* Nuxt UI's default shades miss 4.5:1 for white button labels and for coloured text on white. */
+:root {
+  --ui-primary: var(--ui-color-primary-600);
+  --ui-error: var(--ui-color-error-700);
+  --ui-success: var(--ui-color-success-700);
+  --ui-warning: var(--ui-color-warning-700);
+}
+.dark {
+  --ui-primary: var(--ui-color-primary-400);
+  --ui-error: var(--ui-color-error-400);
+  --ui-success: var(--ui-color-success-400);
+  --ui-warning: var(--ui-color-warning-400);
+}
+
+/* Focus moved by the keyboard scrolls into view above the fixed bottom bar, not behind it. */
+html {
+  scroll-padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
+}
+
+@layer base {
+  button:focus-visible,
+  a:focus-visible {
+    outline: 2px solid var(--ui-text-highlighted);
+    outline-offset: 2px;
+  }
+}
+
+/* A won game is solid, a lost one hatched, a tied one hollow: told apart without colour. */
+.game-won {
+  background-color: var(--ui-success);
+}
+.game-tied {
+  border: 1.5px solid var(--ui-text-toned);
+}
+.game-lost {
+  border: 1.5px solid var(--ui-error);
+  background-image: repeating-linear-gradient(45deg, var(--ui-error) 0 1.5px, transparent 1.5px 4px);
+}

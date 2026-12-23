@@ -85,6 +85,9 @@ whatever order the workers finish in.
   what each feature weighs. `pnpm policy --save` writes the model to `shared/policy.json`; the bot
   picks moves with it only when `settings.policy` says so (off by default): try it with
   `pnpm duel 20 none none --policy=best,off` or `pnpm validate --policy=best`.
+- `settings.guide` (off by default) lets the planner use that model instead: it also tries the likeliest
+  moves together and supposes both sides play the likeliest one while looking ahead. Measure it with
+  `pnpm duel 30 few few --guide=on,off` (`candidates` or `opponent` for one half only).
 - `shared/baseline.json` holds each top team's win rate against the others with this bot.
 - The bot is not validated: on an earlier field of 20 ladder teams its win rates did not follow
   the teams' real results (rank correlation -0.16). The tab is marked experimental for that reason.

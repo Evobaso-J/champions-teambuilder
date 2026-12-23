@@ -107,6 +107,14 @@ describe('playGame', () => {
     expect(sim.refused).toEqual([])
   }, 180_000)
 
+  it('can let the model guide the planner, repeatably and without a refused choice', () => {
+    sim.settings.guide = { p1: 'on', p2: 'on' }
+    const results = [0, 1].map(i => playGame(field[i]!.members, field[i + 3]!.members, i))
+    expect([0, 1].map(i => playGame(field[i]!.members, field[i + 3]!.members, i))).toEqual(results)
+    sim.settings.guide = { p1: 'off', p2: 'off' }
+    expect(sim.refused).toEqual([])
+  }, 180_000)
+
   it('sees in a live battle the position a replay of it shows', () => {
     const sheets = [
       ['Incineroar||SitrusBerry|Intimidate|FakeOut,FlareBlitz,Protect,PartingShot', 'Pelipper||FocusSash|Drizzle|Hurricane,Tailwind,Protect,WeatherBall'],

@@ -16,6 +16,8 @@ pnpm playbook   # refresh shared/playbook.json: players' habits from those repla
 pnpm spreads    # nature and stat points from Pikalytics for species outside the meta, for validate
 pnpm validate   # how well simulated win rates predict real results (--compare=a.json,b.json: two runs)
 pnpm train      # learn the position weights from those replays, into .replays/weights.json
+pnpm policy     # learn which move players pick in a position, into .replays/policy.json
+pnpm bring      # learn which two players lead and which two wait behind them, into .replays/bring.json
 pnpm fidelity   # compare the bot's play with the playbook
 pnpm duel       # one way of planning against another, same teams
 pnpm baseline   # replay the top teams against each other, into shared/baseline.json (a minute)
@@ -79,6 +81,25 @@ whatever order the workers finish in.
   and Trick Room. The replay reader only knows base Speed, the simulator the real one. The weights are in `shared/weights.json`, hand-set. `pnpm train` fits them on
   who won the cached games and writes a candidate to `.replays/weights.json`; try it with
   `pnpm validate --weights=.replays/weights.json` before adopting it.
+- `pnpm policy` learns from the cached games which move a player picks given the position (partner,
+  foes, HP, speed order, field) and reports, on held-out games, how often it guesses the pick and
+  what each feature weighs. `pnpm policy --save` writes the model to `shared/policy.json`; the bot
+  picks moves with it only when `settings.policy` says so (off by default): try it with
+  `pnpm duel 20 none none --policy=best,off` or `pnpm validate --policy=best`.
+  `pnpm policy --series` also gives it what both sides did in the earlier games of the best-of-three
+  and compares the two on held-out games (`.replays/policy-series.json`; the bot does not use it).
+  When both Pokémon of a side pick by the model they pick as a pair (doubling into one foe, Fake Out
+  to cover set-up...); `pnpm policy --pair` compares that with two separate picks on held-out turns.
+  `pnpm policy --switch` also learns when players switch out, as an experiment the bot does not use:
+  it writes `.replays/policy-switch.json`.
+- `pnpm bring` learns from the cached games which two of six a player leads and which two wait behind them,
+  given both team sheets and the earlier games of the series, and reports on held-out games how often it
+  guesses them. The bot does not use it yet.
+- `models/` keeps the fitted models the bot does not play with yet, so a training run is not lost with the
+  `.replays/` cache: `bring.json` (`pnpm bring`) and `policy-series-switch.json` (`pnpm policy --series --switch`).
+- `settings.guide` (off by default) lets the planner use that model instead: it also tries the likeliest
+  moves together and supposes both sides play the likeliest one while looking ahead. Measure it with
+  `pnpm duel 30 few few --guide=on,off` (`candidates` or `opponent` for one half only).
 - `shared/baseline.json` holds each top team's win rate against the others with this bot.
 - The bot is not validated: on an earlier field of 20 ladder teams its win rates did not follow
   the teams' real results (rank correlation -0.16). The tab is marked experimental for that reason.

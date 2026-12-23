@@ -71,7 +71,7 @@ export async function download(pages = 40) {
 export function readReplays(format) {
   return readIndex(format)
     .filter(r => existsSync(logFile(format, r.id)))
-    .map(({ id, rating, players }) => ({ id, rating, players, log: readFileSync(logFile(format, id), 'utf8').split('\n') }))
+    .map(({ id, rating, players, uploadtime }) => ({ id, rating, players, uploadtime, log: readFileSync(logFile(format, id), 'utf8').split('\n') }))
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) await download(Number(process.argv[2] ?? 40))

@@ -1,0 +1,16 @@
+{
+  "alive": 0.5,
+  "hp": 1,
+  "brn": 0.15,
+  "par": 0.2,
+  "slp": 0.3,
+  "frz": 0.3,
+  "psn": 0.1,
+  "tox": 0.15,
+  "offence": 0.08,
+  "speed": 0.08,
+  "bulk": 0.04,
+  "tailwind": 0.25,
+  "screen": 0.15,
+  "trickRoom": 0.25
+}

@@ -11,7 +11,10 @@ Built on Nuxt 4, Nuxt UI 4 and Tailwind 4. Analysis runs in the browser with `@s
 pnpm dev        # dev server
 pnpm test run   # tests
 pnpm meta       # refresh shared/meta.json and shared/teams.json from Pikalytics
-pnpm playbook   # refresh shared/playbook.json: players' habits from public Showdown replays
+pnpm replays    # cache public Showdown replays in .replays/
+pnpm playbook   # refresh shared/playbook.json: players' habits from those replays
+pnpm validate   # how well simulated win rates predict real results
+pnpm train      # learn the position weights from those replays, into .replays/weights.json
 pnpm fidelity   # compare the bot's play with the playbook
 pnpm duel       # one way of planning against another, same teams
 pnpm baseline   # replay the top teams against each other, into shared/baseline.json (a minute)
@@ -20,7 +23,7 @@ pnpm sprites    # refresh public/sprites.webp from Pokémon Showdown (needs Pyth
 pnpm demo       # static build that runs from any folder, in .output/public
 ```
 
-`pnpm meta` needs network access to `www.pikalytics.com`, `pnpm playbook` to
+`pnpm meta` needs network access to `www.pikalytics.com`, `pnpm replays` and `pnpm playbook` to
 `replay.pokemonshowdown.com`, `pnpm sprites` to
 `play.pokemonshowdown.com`. Behind an HTTPS proxy, run it
 with `NODE_USE_ENV_PROXY=1`.
@@ -71,10 +74,15 @@ whatever order the workers finish in.
   same, because its games are the ones worth reading; expect several seconds per game.
   `shared/baseline.json` was computed with the four-option planner and is no longer shown.
 - A position is scored on HP and Pokémon left, stat stages, status conditions, Tailwind, screens
-  and Trick Room. The weights are hand-set.
+  and Trick Room. The weights are in `shared/weights.json`, hand-set. `pnpm train` fits them on
+  who won the cached games and writes a candidate to `.replays/weights.json`; try it with
+  `pnpm validate --weights=.replays/weights.json` before adopting it.
 - `shared/baseline.json` holds each top team's win rate against the others with this bot.
 - The bot is not validated: on an earlier field of 20 ladder teams its win rates did not follow
   the teams' real results (rank correlation -0.16). The tab is marked experimental for that reason.
+- `pnpm replays` saves replay logs in `.replays/`, each downloaded once. `pnpm validate` then
+  simulates the teams of real open-team-sheet games and reports how well the simulated win rate
+  predicts who won (AUC, accuracy, Brier score). Run it after any change to the bot.
 - Run `pnpm baseline` after `pnpm meta` or after any change to the bot.
 
 ## AI advice

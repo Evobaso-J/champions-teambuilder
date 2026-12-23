@@ -67,7 +67,7 @@ const playbook: { switch: number, species: Record<string, Habits>, moves: Record
 const model = policyJson as unknown as { weights: Record<PolicyFeature, number>, habits: PickRates }
 /** `off`: the bot's own rules. `best`: the model's likeliest option. `sample`: one drawn with the model's odds. */
 export type PolicyMode = 'off' | 'sample' | 'best'
-export type GuideMode = 'off' | 'candidates' | 'opponent' | 'on'
+export type GuideMode = 'off' | 'candidates' | 'opponent' | 'on' | 'random'
 /**
  * Switches to measure what each part of the bot changes.
  * `playbook` off: it plays on damage alone. `plan` per side: `none` plays on habits without looking
@@ -75,6 +75,7 @@ export type GuideMode = 'off' | 'candidates' | 'opponent' | 'on'
  * `policy` per side: who picks the move and its target.
  * `guide` per side: where the planner asks the model. `candidates`: it also tries the likeliest moves together.
  * `opponent`: it supposes both sides play the likeliest move while it looks ahead. `on`: both.
+ * `random`: as `candidates` with the three moves drawn blind, a control to measure what the model adds.
  * `depth` is how many turns the planner plays ahead, `tries` how often it tries each option with different luck.
  */
 export const settings = {
@@ -218,13 +219,16 @@ function policyMove(battle: Battle, side: Side, me: Sim, req: ActiveRequest, mod
  * The planner's extra choices: the three likeliest moves of each Pokémon that `usual` has moving,
  * in every combination, likeliest first. A switch or a Pokémon the model does not cover stays as in `usual`.
  */
-function modelChoices(battle: Battle, side: Side, req: ActiveRequest[], usual: string): string[] {
+function modelChoices(battle: Battle, side: Side, req: ActiveRequest[], usual: string, blind: boolean): string[] {
+  // A copy of the battle's PRNG: repeatable, and the game's own stream is not moved.
+  const draw = blind ? battle.prng.clone() : undefined
   let joint = [{ parts: [] as string[], score: 0 }]
   usual.split(', ').forEach((part, i) => {
     const suffix = part.endsWith(' mega') ? ' mega' : ''
-    const top = part.startsWith('move ')
-      ? modelOptions(battle, side, side.active[i]!, req[i]!).sort((a, b) => b.score - a.score).slice(0, 3)
-      : []
+    const all = part.startsWith('move ') ? modelOptions(battle, side, side.active[i]!, req[i]!) : []
+    if (draw) draw.shuffle(all)
+    else all.sort((a, b) => b.score - a.score)
+    const top = all.slice(0, 3)
     const options = top.length ? top.map(o => ({ choice: o.choice + suffix, score: o.score })) : [{ choice: part, score: 0 }]
     // Adding scores orders the combinations as multiplying each slot's probabilities would.
     joint = joint.flatMap(j => options.map(o => ({ parts: [...j.parts, o.choice], score: j.score + o.score })))
@@ -504,8 +508,9 @@ function plan(battle: Battle, side: Side, mode: 'few' | 'all'): string {
     return scores.get(option)!
   }
   const best = (options: string[]) => options.reduce((a, b) => (score(b) > score(a) ? b : a), usual)
-  const guided = ['candidates', 'on'].includes(settings.guide[side.id as 'p1' | 'p2'])
-    ? modelChoices(battle, side, req.active, usual)
+  const guide = settings.guide[side.id as 'p1' | 'p2']
+  const guided = ['candidates', 'on', 'random'].includes(guide)
+    ? modelChoices(battle, side, req.active, usual, guide === 'random')
     : []
   if (mode === 'few') {
     return best([choose(battle, side, { attacksOnly: true }), choose(battle, side, { protect: 0 }), choose(battle, side, { protect: 1 }), ...guided])

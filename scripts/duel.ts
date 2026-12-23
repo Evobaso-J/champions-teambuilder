@@ -1,7 +1,7 @@
 // Is one way of planning stronger than another? Every field team plays itself, one side on plan A
 // and the other on plan B, alternating seats. Above 50% means A wins more with the same team.
 // With --policy=<A>,<B> the sides differ in who picks the moves instead (off, sample or best), both on plan A.
-// With --guide=<A>,<B> they differ in how the planner uses the model (off, candidates, opponent or on), both on plan A.
+// With --guide=<A>,<B> they differ in how the planner uses the model (off, candidates, opponent, on or random), both on plan A.
 // Usage: pnpm duel [gamesPerTeam=20] [planA=all] [planB=none] [tries] [--policy=best,off] [--guide=on,off]   (plans: none, few or all)
 import { field } from '../shared/field'
 import { playGame, refused, settings } from '../shared/sim'

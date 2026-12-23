@@ -1,0 +1,9 @@
+{
+  // Build first with: NITRO_PRESET=cloudflare_module pnpm build
+  "name": "champions-teambuilder",
+  "main": ".output/server/index.mjs",
+  "assets": { "directory": ".output/public", "binding": "ASSETS" },
+  "compatibility_date": "2026-02-21",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true }
+}

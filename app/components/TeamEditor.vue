@@ -311,7 +311,7 @@ function confirmImport() {
     <UModal
       v-model:open="editOpen"
       :title="team[editing]?.species"
-      :description="t('form.legality')"
+      :close="{ class: 'size-11 justify-center' }"
     >
       <template #body>
         <MemberForm
@@ -334,6 +334,7 @@ function confirmImport() {
       v-model:open="importOpen"
       :title="t('import.title')"
       :description="t('import.hint')"
+      :close="{ class: 'size-11 justify-center' }"
     >
       <template #body>
         <UFormField :label="t('import.label')">

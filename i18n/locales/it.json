@@ -36,10 +36,15 @@
     "moves": "Mosse",
     "move": "Mossa {n}",
     "points": "Punti statistica",
-    "used": "{used} / {total} usati",
     "search": "Cerca…",
     "done": "Fatto",
-    "legality": "Mosse e abilità mostrate sono quelle che questo Pokémon può avere in Champions."
+    "legality": "Mosse e abilità mostrate sono quelle che questo Pokémon può avere in Champions.",
+    "left": "{n} da assegnare",
+    "over": "{n} di troppo",
+    "neutral": "neutra",
+    "less": "Togli un punto a {stat}",
+    "more": "Aggiungi un punto a {stat}",
+    "pointsOf": "Punti in {stat}"
   },
   "stat": {
     "hp": "PS",

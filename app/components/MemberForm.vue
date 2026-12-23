@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { statsOf } from '~~/shared/analysis'
-import { ABILITIES, ITEMS, MOVES, NATURES, SPECIES, SP_MAX, SP_TOTAL, STATS, emptyMember, legalAbilities, legalMoves } from '~~/shared/dex'
+import type { StatID } from '@smogon/calc'
+import { toID } from '@smogon/calc'
+import { ABILITIES, ITEMS, MOVES, NATURES, SPECIES, SP_MAX, SP_TOTAL, STATS, battleForme, emptyMember, gen, legalAbilities, legalMoves, typesOf } from '~~/shared/dex'
 import type { Member } from '~~/shared/dex'
 
 const props = defineProps<{ member: Member }>()
@@ -10,6 +12,22 @@ const { t } = useI18n()
 const m = computed(() => props.member)
 const used = computed(() => STATS.reduce((sum, s) => sum + m.value.sp[s], 0))
 const stats = computed(() => statsOf(m.value))
+const left = computed(() => SP_TOTAL - used.value)
+const forme = computed(() => battleForme(m.value.species, m.value.item))
+/** Every nature with what it raises and lowers, so the choice does not need to be known by heart. */
+const natures = computed(() => NATURES.map((name) => {
+  const { plus, minus } = gen.natures.get(toID(name)) ?? {}
+  const effect = plus && minus && plus !== minus ? `+${t(`stat.${plus}`)} −${t(`stat.${minus}`)}` : t('form.neutral')
+  return { label: `${name} (${effect})`, value: name }
+}))
+/** One size for every picker: 44 px tall, like its options. */
+const picker = { base: 'min-h-11', item: 'min-h-11' }
+
+/** Sets a stat's points within its cap and the points still to spend. */
+function setPoints(stat: StatID, value: number) {
+  const most = Math.min(SP_MAX, m.value.sp[stat] + Math.max(0, left.value))
+  m.value.sp[stat] = Math.max(0, Math.min(most, Math.round(value) || 0))
+}
 const search = computed(() => ({ placeholder: t('form.search') }))
 // Pickers offer only what this Pokémon can have; a Pokémon without data gets the full lists.
 const moves = computed(() => {
@@ -37,44 +55,67 @@ function setSpecies(species: string) {
 </script>
 
 <template>
-  <div class="space-y-4">
+  <div class="space-y-5">
+    <div class="flex items-center gap-3">
+      <PokemonSprite :species="forme" />
+      <div class="flex flex-wrap gap-1">
+        <TypeBadge
+          v-for="type in typesOf(forme)"
+          :key="type"
+          :type="type"
+        />
+      </div>
+    </div>
+
+    <p class="text-sm text-muted">
+      {{ t('form.legality') }}
+    </p>
+
     <UFormField :label="t('form.species')">
       <USelectMenu
         :model-value="m.species"
         :items="SPECIES"
         :search-input="search"
+        :ui="picker"
+        size="xl"
         virtualize
         class="w-full"
         @update:model-value="setSpecies"
       />
     </UFormField>
 
-    <div class="grid grid-cols-2 gap-3">
-      <UFormField :label="t('form.item')">
-        <USelectMenu
-          :model-value="m.item || undefined"
-          :items="ITEMS"
-          :search-input="search"
-          virtualize
-          clear
-          class="w-full"
-          @update:model-value="m.item = $event ?? ''"
-        />
-      </UFormField>
-      <UFormField :label="t('form.ability')">
-        <USelectMenu
-          v-model="m.ability"
-          :items="abilities"
-          class="w-full"
-        />
-      </UFormField>
-    </div>
+    <UFormField :label="t('form.item')">
+      <USelectMenu
+        :model-value="m.item || undefined"
+        :items="ITEMS"
+        :search-input="search"
+        :ui="picker"
+        size="xl"
+        virtualize
+        clear
+        class="w-full"
+        @update:model-value="m.item = $event ?? ''"
+      />
+    </UFormField>
+
+    <UFormField :label="t('form.ability')">
+      <USelectMenu
+        v-model="m.ability"
+        :items="abilities"
+        :ui="picker"
+        size="xl"
+        class="w-full"
+      />
+    </UFormField>
 
     <UFormField :label="t('form.nature')">
       <USelectMenu
         v-model="m.nature"
-        :items="NATURES"
+        :items="natures"
+        value-key="value"
         :search-input="search"
+        :ui="picker"
+        size="xl"
         class="w-full"
       />
     </UFormField>
@@ -83,45 +124,71 @@ function setSpecies(species: string) {
       <legend class="text-sm font-medium">
         {{ t('form.moves') }}
       </legend>
-      <div class="grid grid-cols-2 gap-3">
-        <USelectMenu
-          v-for="i in 4"
-          :key="i"
-          :model-value="m.moves[i - 1]"
-          :items="moves"
-          :search-input="search"
-          :aria-label="t('form.move', { n: i })"
-          :placeholder="t('form.move', { n: i })"
-          virtualize
-          clear
-          class="w-full"
-          @update:model-value="setMove(i - 1, $event)"
-        />
-      </div>
+      <USelectMenu
+        v-for="i in 4"
+        :key="i"
+        :model-value="m.moves[i - 1]"
+        :items="moves"
+        :search-input="search"
+        :aria-label="t('form.move', { n: i })"
+        :placeholder="t('form.move', { n: i })"
+        :ui="picker"
+        size="xl"
+        virtualize
+        clear
+        class="w-full"
+        @update:model-value="setMove(i - 1, $event)"
+      />
     </fieldset>
 
-    <fieldset class="space-y-2">
-      <legend class="flex w-full items-baseline justify-between text-sm font-medium">
+    <fieldset class="space-y-1">
+      <legend class="flex w-full items-center justify-between text-sm font-medium">
         {{ t('form.points') }}
-        <span
-          class="text-xs font-normal"
-          :class="used > SP_TOTAL ? 'text-error' : 'text-muted'"
-        >{{ t('form.used', { used, total: SP_TOTAL }) }}</span>
-      </legend>
-      <div class="grid grid-cols-3 gap-3">
-        <UFormField
-          v-for="s in STATS"
-          :key="s"
-          :label="t(`stat.${s}`)"
-          :hint="String(stats[s])"
+        <UBadge
+          :color="left < 0 ? 'error' : left === 0 ? 'neutral' : 'primary'"
+          variant="subtle"
+          aria-live="polite"
         >
-          <UInputNumber
-            v-model="m.sp[s]"
-            :min="0"
-            :max="SP_MAX"
-            class="w-full"
-          />
-        </UFormField>
+          {{ left < 0 ? t('form.over', { n: -left }) : t('form.left', { n: left }) }}
+        </UBadge>
+      </legend>
+      <div
+        v-for="s in STATS"
+        :key="s"
+        class="grid grid-cols-[3.25rem_2.75rem_minmax(0,1fr)_2.75rem_1.75rem] items-center gap-2"
+      >
+        <span class="leading-tight">
+          <span class="block text-xs text-muted">{{ t(`stat.${s}`) }}</span>
+          <span class="block font-semibold tabular-nums">{{ stats[s] }}</span>
+        </span>
+        <UButton
+          color="neutral"
+          variant="subtle"
+          icon="i-lucide-minus"
+          class="size-11 justify-center"
+          :disabled="m.sp[s] <= 0"
+          :aria-label="t('form.less', { stat: t(`stat.${s}`) })"
+          @click="setPoints(s, m.sp[s] - 1)"
+        />
+        <USlider
+          :model-value="m.sp[s]"
+          :min="0"
+          :max="SP_MAX"
+          :aria-label="t('form.pointsOf', { stat: t(`stat.${s}`) })"
+          class="py-4"
+          :ui="{ thumb: 'size-7' }"
+          @update:model-value="setPoints(s, Number($event))"
+        />
+        <UButton
+          color="neutral"
+          variant="subtle"
+          icon="i-lucide-plus"
+          class="size-11 justify-center"
+          :disabled="m.sp[s] >= SP_MAX || left <= 0"
+          :aria-label="t('form.more', { stat: t(`stat.${s}`) })"
+          @click="setPoints(s, m.sp[s] + 1)"
+        />
+        <span class="text-right text-sm tabular-nums">{{ m.sp[s] }}</span>
       </div>
     </fieldset>
   </div>

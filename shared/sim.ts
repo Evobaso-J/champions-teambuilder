@@ -179,6 +179,8 @@ export function positionOf(battle: Battle, side: Side): Position {
     firstTurn: p.activeMoveActions === 0,
     // shortcut: a stalling move that failed does not count here, unlike in a replay, track the move if `protectAgain` matters.
     stalled: !!p.volatiles.stall,
+    // Fake Out only works as the first action, so it was the previous turn's if there has been just that one.
+    fakedOut: p.lastMove?.id === 'fakeout' && p.activeMoveActions === 1,
   })
   const team = (s: Side): Team => ({
     active: s.active.flatMap((p, i) => (p && !p.fainted ? [mon(p, 'ab'[i]!)] : [])),
@@ -186,10 +188,12 @@ export function positionOf(battle: Battle, side: Side): Position {
     conditions: new Set(Object.keys(s.sideConditions)),
     megaUsed: s.pokemon.some(p => p.baseSpecies.isMega),
     fainted: s.pokemon.filter(p => p.fainted).length,
+    lostLast: !!s.faintedLastTurn,
   })
   return {
     own: team(side),
     foe: team(side.foe),
+    turn: battle.turn,
     weather: battle.field.weather,
     terrain: battle.field.terrain,
     trickRoom: !!battle.field.pseudoWeather.trickroom,

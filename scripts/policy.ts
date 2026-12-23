@@ -176,6 +176,40 @@ if (switching) {
   const caught = real.filter(predicted).length
   const called = test.filter(predicted).length
   console.log(`(d) switch recall ${percent(caught / real.length)} (${caught} of ${real.length}), precision ${percent(caught / called)} (${caught} of ${called})`)
+  switchOdds(w)
+}
+
+/** How well p(switch), the switch options together, says when the player switches, and whom for. */
+function switchOdds(w: number[]) {
+  const benched = test.filter(s => s.options.some(o => o.switchTo)).map((s) => {
+    const p = probabilities(w, s.x)
+    return { s, p, odds: p.reduce((sum, v, i) => sum + (s.options[i]!.switchTo ? v : 0), 0), left: !moved(s) }
+  })
+  // AUC: the share of (switched, stayed) pairs where the switch had the higher odds, half on a tie.
+  let stayed = 0
+  let wins = 0
+  let switched = 0
+  for (const tied of [...Map.groupBy(benched, d => d.odds)].sort((a, b) => a[0] - b[0]).map(([, d]) => d)) {
+    const now = tied.filter(d => d.left).length
+    wins += now * (stayed + (tied.length - now) / 2)
+    stayed += tied.length - now
+    switched += now
+  }
+  console.log(`(d) p(switch) on ${benched.length} decisions with a bench: AUC ${(wins / (switched * stayed)).toFixed(4)}`)
+  const edges = [0, 0.02, 0.05, 0.1, 0.15, 0.2, 0.3, 0.5, 1]
+  console.table(Object.fromEntries(edges.slice(1).map((to, i) => {
+    const from = edges[i]!
+    const part = benched.filter(d => d.odds >= from && (d.odds < to || to === 1))
+    return [`${100 * from}-${100 * to}%`, {
+      'decisions': part.length,
+      'mean predicted': percent(part.reduce((sum, d) => sum + d.odds, 0) / part.length),
+      'real': percent(part.filter(d => d.left).length / part.length),
+    }]
+  })))
+  // Who comes in, when there were two to choose from.
+  const two = benched.filter(d => d.left && d.s.options.filter(o => o.switchTo).length === 2)
+  const right = two.reduce((sum, { s, p }) => sum + hit(p.map((v, i) => (s.options[i]!.switchTo ? v : -1)), s.picked), 0)
+  console.log(`(d) likeliest incoming is the real one: ${percent(right / two.length)} of ${two.length} switches with two on the bench`)
 }
 
 weightTable(w, timed('errors', () => standardErrors(w, trained)), names)

@@ -22,6 +22,8 @@ export interface Active extends Member {
   firstTurn: boolean
   /** It used a stalling move on its previous turn. */
   stalled: boolean
+  /** It used Fake Out on its previous turn. */
+  fakedOut: boolean
   /** The moves the game does not let it pick now. */
   barred: string[]
 }
@@ -36,9 +38,11 @@ export interface Team {
   megaUsed: boolean
   /** How many of its Pokémon have fainted: Last Respects and Supreme Overlord grow with it. */
   fainted: number
+  /** One of them fainted on the previous turn. */
+  lostLast: boolean
 }
 /** A position seen by the side about to choose. Weather and terrain are the simulator's ids, '' for none. */
-export interface Position { own: Team, foe: Team, weather: string, terrain: string, trickRoom: boolean }
+export interface Position { own: Team, foe: Team, turn: number, weather: string, terrain: string, trickRoom: boolean }
 /** A move at a target, or a switch: `move` is then ''. */
 export interface Option { move: string, target?: Active, switchTo?: Active }
 export interface Decision { position: Position, seat: Seat, actor: Active, options: Option[], picked: number }
@@ -69,7 +73,7 @@ export function moveOptions(position: Position, actor: Active): Option[] {
 // shortcut: Regenerator and Natural Cure show only on the next switch-in, and trapping is ignored, add them if the bot switches with this.
 function reserve(brought: Set<Member>, revealed: Set<Member | undefined>, team: Team): Option[] {
   const unseen = [...brought].filter(m => !revealed.has(m)).map((m): Active => (
-    { ...m, nick: m.species, slot: '', base: m.species, hp: 1, status: '', boosts: {}, firstTurn: true, stalled: false, barred: [] }
+    { ...m, nick: m.species, slot: '', base: m.species, hp: 1, status: '', boosts: {}, firstTurn: true, stalled: false, fakedOut: false, barred: [] }
   ))
   return [...team.bench, ...unseen].map(switchTo => ({ move: '', switchTo }))
 }
@@ -93,6 +97,8 @@ export function readDecisions(log: string[], spreads: Record<string, Spread> = {
   const pending = new Map<string, Omit<Decision, 'picked'>>()
   const acted = new Set<string>()
   const stalledOn = new Map<string, number>()
+  const fakedOn = new Map<string, number>()
+  const lostOn = new Map<Seat, number>()
   const limits = new Map<string, Limits>()
   const limit = (key: string, change: Partial<Limits>) => limits.set(key, { ...limits.get(key) ?? FREE, ...change })
   const switches: Record<string, number> = {}
@@ -121,7 +127,7 @@ export function readDecisions(log: string[], spreads: Record<string, Spread> = {
   const team = (seat: Seat, side: Side): Team => {
     const slots = new Map(Object.entries(side.slots).map(([slot, nick]) => [nick, slot]))
     const fainted = [...side.mons.values()].filter(m => m.fainted).length
-    const out: Team = { active: [], bench: [], conditions: new Set(side.conditions), megaUsed: mega.has(seat), fainted }
+    const out: Team = { active: [], bench: [], conditions: new Set(side.conditions), megaUsed: mega.has(seat), fainted, lostLast: lostOn.get(seat) === turn - 1 }
     for (const [nick, mon] of side.mons) {
       const member = memberOf(seat, mon.species)
       if (mon.fainted || !member) continue
@@ -142,6 +148,7 @@ export function readDecisions(log: string[], spreads: Record<string, Spread> = {
         boosts: { ...mon.boosts },
         firstTurn: !acted.has(key),
         stalled: stalledOn.get(key) === turn - 1,
+        fakedOut: fakedOn.get(key) === turn - 1,
         barred: slot ? barred({ item, moves: member.moves }, limits.get(key) ?? FREE) : [],
       })
     }
@@ -188,7 +195,7 @@ export function readDecisions(log: string[], spreads: Record<string, Spread> = {
       ejected.clear()
       const both = { p1: team('p1', sides.p1), p2: team('p2', sides.p2) }
       for (const [own, foe] of [['p1', 'p2'], ['p2', 'p1']] as const) {
-        const position: Position = { own: both[own], foe: both[foe], weather, terrain, trickRoom }
+        const position: Position = { own: both[own], foe: both[foe], turn, weather, terrain, trickRoom }
         const revealed = new Set([...sides[own].mons.values()].map(m => memberOf(own, m.species)))
         const incoming = switching ? reserve(brought[own], revealed, both[own]) : []
         for (const actor of position.own.active) {
@@ -209,6 +216,7 @@ export function readDecisions(log: string[], spreads: Record<string, Spread> = {
       else if (turn) leave(seat, sides[seat], parts)
       acted.delete(key)
       stalledOn.delete(key)
+      fakedOn.delete(key)
       limits.delete(key)
     }
     else if (cmd === '-mega') {
@@ -233,6 +241,7 @@ export function readDecisions(log: string[], spreads: Record<string, Spread> = {
       else if (effect === 'Disable') limit(key, { disabled: on ? c : '' })
     }
     else if (cmd === 'faint') {
+      lostOn.set(seat, turn)
       drop(key, 'fainted first')
     }
     else if (cmd === 'cant') {
@@ -247,6 +256,7 @@ export function readDecisions(log: string[], spreads: Record<string, Spread> = {
         acted.add(key)
         limit(key, { locked: b })
         if (dex.moves.get(b).stallingMove) stalledOn.set(key, turn)
+        if (toID(b) === 'fakeout') fakedOn.set(key, turn)
       }
       const open = pending.get(key)
       if (!open) return
@@ -447,12 +457,34 @@ export function pairFeatures(a: PairHalf, b: PairHalf) {
 interface PairSide { damaging: boolean, aim: string | undefined, ko: boolean, fakeOut: boolean, sets: boolean, stall: boolean, hitsPartner: boolean }
 export type PairFeature = keyof ReturnType<typeof pairFeatures>
 
+const NOT_A_SWITCH = {
+  switch: 0, switchHabit: 0, switchThreatened: 0, switchNoDamage: 0, switchInSafer: 0, switchInThreat: 0, switchDropped: 0, switchFirstTurn: 0,
+  switchAfterFakeOut: 0, switchAfterStall: 0, switchWeak: 0, switchWeakNew: 0, switchWalled: 0, switchPartnerFainted: 0, switchEarly: 0, switchLate: 0,
+  switchSlowed: 0, switchAsleep: 0, switchLocked: 0, switchLockedWeak: 0, switchInResists: 0, switchInFakeOut: 0, switchInIntimidate: 0, switchInNew: 0,
+}
+
+// shortcut: the type chart alone, so abilities (Levitate) and moves that change type are ignored, use `damage` if these earn weight.
+/** How many times its normal damage `move` does to a Pokémon, by the types of the forme it fights in. */
+function effectiveness(move: string, mon: Active, team: Team) {
+  const { types } = dex.species.get(team.megaUsed ? mon.species : battleForme(mon.species, mon.item))
+  const { type } = dex.moves.get(move)
+  return dex.getImmunity(type, types) ? 2 ** dex.getEffectiveness(type, types) : 0
+}
+
+const damaging = (moves: string[]) => moves.filter(m => dex.moves.get(m).category !== 'Status')
+
 /** What a switch option adds to `features`; all 0 for a move. `rates` is how often each species switches out, '' all of them. */
-export function switchFeatures(position: Position, actor: Active, { switchTo }: Option, rates: Record<string, number>) {
-  if (!switchTo) return { switch: 0, switchHabit: 0, switchThreatened: 0, switchNoDamage: 0, switchInSafer: 0, switchInThreat: 0, switchDropped: 0, switchFirstTurn: 0 }
-  const { own, foe } = position
+export function switchFeatures(position: Position, actor: Active, { switchTo }: Option, rates: Record<string, number>): typeof NOT_A_SWITCH {
+  if (!switchTo) return NOT_A_SWITCH
+  const { own, foe, turn } = position
   const threat = (mon: Active) => Math.max(0, ...foe.active.map(f => bestDamage(position, [f, foe], [mon, own])))
   const threatened = threat(actor)
+  const superEffective = foe.active.flatMap(f => damaging(f.moves)
+    .filter(move => effectiveness(move, actor, own) > 1).map(move => ({ f, move })))
+  const usable = actor.moves.filter(m => !actor.barred.includes(m))
+  const attacks = damaging(usable)
+  // A Choice item or Encore leaves one move.
+  const locked = actor.barred.length > 0 && usable.length === 1 ? usable[0]! : undefined
   return {
     switch: 1,
     switchHabit: Math.log((rates[actor.base] ?? rates[''] ?? 0.1) + 0.01),
@@ -460,10 +492,28 @@ export function switchFeatures(position: Position, actor: Active, { switchTo }: 
     switchNoDamage: Number(foe.active.every(f => bestDamage(position, [actor, own], [f, foe]) < 0.15 * f.hp)),
     switchInSafer: Math.max(-1, Math.min(1, threatened - threat(switchTo))),
     switchInThreat: Math.min(1, Math.max(0, ...foe.active.map(f => bestDamage(position, [switchTo, own], [f, foe])))),
-    switchDropped: Number(actor.moves.some((m) => {
-      const { category } = dex.moves.get(m)
-      return category !== 'Status' && (actor.boosts[category === 'Physical' ? 'atk' : 'spa'] ?? 0) < 0
-    })),
+    switchDropped: Number(damaging(actor.moves).some(m => (actor.boosts[dex.moves.get(m).category === 'Physical' ? 'atk' : 'spa'] ?? 0) < 0)),
     switchFirstTurn: Number(actor.firstTurn),
+    switchAfterFakeOut: Number(actor.fakedOut),
+    switchAfterStall: Number(actor.stalled),
+    switchWeak: Number(superEffective.length > 0),
+    // On its first turn out after turn 1: it has just come in.
+    switchWeakNew: Number(turn > 1 && superEffective.some(t => t.f.firstTurn)),
+    switchWalled: Number(attacks.length > 0 && foe.active.length > 0
+      && attacks.every(m => foe.active.every(f => effectiveness(m, f, foe) < 1))),
+    // A replacement for the one that fainted is not its partner.
+    switchPartnerFainted: Number(own.lostLast && !actor.firstTurn),
+    switchEarly: Number(turn <= 3),
+    switchLate: Number(turn >= 7),
+    switchSlowed: Number((actor.boosts.spe ?? 0) < 0),
+    switchAsleep: Number(actor.status === 'slp'),
+    switchLocked: Number(!!locked),
+    switchLockedWeak: Number(!!locked && foe.active.every(f => dex.moves.get(locked).category === 'Status'
+      || damage(position, [actor, own], [f, foe], locked) < 0.25)),
+    switchInResists: Number(superEffective.length > 0 && superEffective.every(t => effectiveness(t.move, switchTo, own) < 1)),
+    switchInFakeOut: Number(switchTo.moves.some(m => toID(m) === 'fakeout')),
+    switchInIntimidate: Number(switchTo.ability === 'Intimidate'
+      && foe.active.some(f => f.moves.some(m => dex.moves.get(m).category === 'Physical'))),
+    switchInNew: Number(!own.bench.includes(switchTo)),
   }
 }

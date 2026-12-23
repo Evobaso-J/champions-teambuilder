@@ -83,10 +83,10 @@ describe('readDecisions with switches', () => {
 
 const mon = (species: string, moves: string[], more: Partial<Active> = {}): Active => ({
   species, base: species, nick: species, slot: '', item: '', ability: '', nature: 'Hardy', sp: emptySp(), moves,
-  hp: 1, status: '', boosts: {}, firstTurn: false, stalled: false, barred: [], ...more,
+  hp: 1, status: '', boosts: {}, firstTurn: false, stalled: false, fakedOut: false, barred: [], ...more,
 })
-const team = (...active: Active[]): Team => ({ active, bench: [], conditions: new Set(), megaUsed: false, fainted: 0 })
-const at = (own: Team, foe: Team, more: Partial<Position> = {}): Position => ({ own, foe, weather: '', terrain: '', trickRoom: false, ...more })
+const team = (...active: Active[]): Team => ({ active, bench: [], conditions: new Set(), megaUsed: false, fainted: 0, lostLast: false })
+const at = (own: Team, foe: Team, more: Partial<Position> = {}): Position => ({ own, foe, turn: 1, weather: '', terrain: '', trickRoom: false, ...more })
 /** The features that fire, for the option of `move` aimed at the first foe. */
 function fired(position: Position, move: string) {
   const actor = position.own.active[0]!
@@ -170,10 +170,36 @@ describe('switchFeatures', () => {
     expect(got).toEqual({
       switch: 1, switchHabit: expect.closeTo(Math.log(0.1)), switchThreatened: 1, switchNoDamage: 1,
       switchInSafer: expect.any(Number), switchInThreat: expect.any(Number), switchDropped: 1, switchFirstTurn: 1,
+      // Moonblast hits Garchomp super effectively, Corviknight resists it; Sylveon is immune to Dragon Claw; turn 1 is early.
+      switchAfterFakeOut: 0, switchAfterStall: 0, switchWeak: 1, switchWeakNew: 0, switchWalled: 1, switchPartnerFainted: 0, switchEarly: 1, switchLate: 0,
+      switchSlowed: 0, switchAsleep: 0, switchLocked: 0, switchLockedWeak: 0, switchInResists: 1, switchInFakeOut: 0, switchInIntimidate: 0, switchInNew: 1,
     })
     expect(got.switchInSafer).toBeGreaterThan(0)
     expect(got.switchInThreat).toBeGreaterThan(0)
-    expect(Object.values(switchFeatures(position, position.own.active[0]!, { move: 'Dragon Claw' }, {}))).toEqual(Array(8).fill(0))
+    expect(Object.values(switchFeatures(position, position.own.active[0]!, { move: 'Dragon Claw' }, {}))).toEqual(Object.keys(got).map(() => 0))
+  })
+
+  it('knows a Choice lock into a move that does little, and a walled attacker', () => {
+    const position = at(
+      team(mon('Garchomp', ['Dragon Claw', 'Protect'], { item: 'Choice Scarf', barred: ['Protect'] })),
+      team(mon('Sylveon', [])),
+      { turn: 8 },
+    )
+    const got = switchFeatures(position, position.own.active[0]!, { move: '', switchTo: mon('Snorlax', []) }, {})
+    expect(got).toMatchObject({ switchWalled: 1, switchLocked: 1, switchLockedWeak: 1, switchEarly: 0, switchLate: 1 })
+  })
+
+  it('knows a foe that has just come in, and what an incoming Pokémon brings', () => {
+    const own = team(mon('Garchomp', ['Dragon Claw'], { fakedOut: true }))
+    own.lostLast = true
+    const incoming = mon('Incineroar', ['Fake Out'], { ability: 'Intimidate' })
+    own.bench = [incoming]
+    const position = at(own, team(mon('Weavile', ['Icicle Crash'], { firstTurn: true })), { turn: 2 })
+    const got = switchFeatures(position, own.active[0]!, { move: '', switchTo: incoming }, {})
+    expect(got).toMatchObject({
+      switchAfterFakeOut: 1, switchWeak: 1, switchWeakNew: 1, switchPartnerFainted: 1,
+      switchInFakeOut: 1, switchInIntimidate: 1, switchInNew: 0, switchInResists: 1,
+    })
   })
 })
 
@@ -201,6 +227,19 @@ const LIMITS = `|player|p1|Ann|1|
 |move|p1b: Whim|Moonblast|p2a: Cat
 |turn|4
 |win|Ann`.split('\n')
+
+describe('readDecisions, what just happened', () => {
+  it('knows who used Fake Out, who came in and who lost a partner on the previous turn', () => {
+    const log = [...SWITCHES.slice(0, SWITCHES.indexOf('|turn|1') + 1),
+      '|move|p2a: Cat|Fake Out|p1b: Whim', '|switch|p2b: Boo|Gengar, L50|100/100', '|faint|p1b: Whim', '|turn|2',
+      '|move|p2a: Cat|Protect|p2a: Cat', '|move|p1a: Chomp|Dragon Claw|p2a: Cat', '|win|Ann']
+    const second = readDecisions(log)!.decisions.filter(d => d.position.turn === 2)
+    const [chomp, cat] = ['Garchomp', 'Incineroar'].map(s => second.find(d => d.actor.species === s)!)
+    expect(cat!.actor).toMatchObject({ fakedOut: true, firstTurn: false })
+    expect(chomp!.position.foe.active.map(f => [f.species, f.firstTurn, f.fakedOut])).toEqual([['Incineroar', false, true], ['Gengar', true, false]])
+    expect([chomp!.position.own.lostLast, chomp!.position.foe.lostLast]).toEqual([true, false])
+  })
+})
 
 describe('readDecisions with limits', () => {
   it('leaves out what a Choice item, Encore and Taunt forbid', () => {

@@ -100,7 +100,7 @@ whatever order the workers finish in.
   given both team sheets and the earlier games of the series, and reports on held-out games how often it
   guesses them. The bot does not use it yet.
 - `models/` keeps the fitted models the bot does not play with yet, so a training run is not lost with the
-  `.replays/` cache: `bring.json` (`pnpm bring`) and `policy-series-switch.json` (`pnpm policy --series --switch`).
+  `.replays/` cache: `bring.json` (`pnpm bring`), `policy-switch.json` (`pnpm policy --switch`) and `policy-series-switch.json` (`pnpm policy --series --switch`).
 - `settings.guide` says how the planner uses that model: `candidates` (the default) also tries the likeliest
   moves together, `opponent` supposes both sides play the likeliest one while looking ahead, `on` does both.
   Measure with `pnpm duel 30 few all --guide=candidates,off` (plan and guide per side).

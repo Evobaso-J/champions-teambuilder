@@ -2,7 +2,6 @@
 // replay cache (pnpm replays), plays each pair of teams with the bot and compares with who won.
 // Usage: pnpm validate [matchups=300] [gamesPerMatchup=10] [plan=all] [--workers=N] [--weights=file.json] [--policy=off|sample|best]
 // `pnpm validate --compare=a.json,b.json` plays nothing: it compares two earlier runs on the same matchups.
-import { fork } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
 import { basename } from 'node:path'
@@ -13,10 +12,11 @@ import type { Row, Spread } from '../shared/sheets'
 import { playGame, playable, refused, settings } from '../shared/sim'
 import type { PolicyMode } from '../shared/sim'
 import { readReplays } from './replays.mjs'
+import { parallel, serve } from './workers'
 
 type Mode = 'none' | 'few' | 'all'
 interface Job { index: number, id: string, real: number, a: Member[], b: Member[], games: number, plan: Mode }
-interface Done { index: number, prediction: number | null, ms: number, refused: number }
+interface Done { prediction: number | null, ms: number, refused: number }
 
 // Read by the parent and by each worker, which is started with the same flag.
 const weightsFlag = process.argv.find(a => a.startsWith('--weights='))
@@ -43,7 +43,7 @@ function run({ index, a, b, games, plan }: Job): Done {
   catch (error) {
     console.error(`matchup ${index}: ${error}`)
   }
-  return { index, prediction, ms: Date.now() - start, refused: refused.length - before }
+  return { prediction, ms: Date.now() - start, refused: refused.length - before }
 }
 
 const percent = (x: number) => `${(100 * x).toFixed(1)}%`
@@ -102,24 +102,8 @@ async function main() {
     jobs.push({ index: jobs.length, id, real: seat === 0 ? 1 : 0, a: a!.team, b: b!.team, games, plan })
   }
 
-  const done: Done[] = []
-  const queue = [...jobs]
   const start = Date.now()
-  await Promise.all(Array.from({ length: Math.min(workers, jobs.length) }, () => new Promise<void>((resolve, reject) => {
-    const child = fork(fileURLToPath(import.meta.url), ['--child', ...flags], { execArgv: ['--import', 'jiti/register'] })
-    const next = () => {
-      const job = queue.shift()
-      if (job) child.send(job)
-      else child.disconnect()
-    }
-    child.on('message', (result: Done) => {
-      done[result.index] = result
-      next()
-    })
-    child.on('error', reject)
-    child.on('exit', code => (code ? reject(new Error(`worker exited with code ${code}`)) : resolve()))
-    next()
-  })))
+  const done = await parallel<Job, Done>(fileURLToPath(import.meta.url), flags, jobs, workers)
   const wall = Date.now() - start
 
   const rows = jobs.flatMap(({ index, id, real }) => {
@@ -145,5 +129,5 @@ async function main() {
   console.log(`ms per game: ${(cpu / (jobs.length * games)).toFixed(0)} inside a worker, ${(wall / (jobs.length * games)).toFixed(0)} overall with ${workers} workers`)
 }
 
-if (process.argv[2] === '--child') process.on('message', (job: Job) => process.send!(run(job)))
+if (process.argv[2] === '--child') serve(run)
 else await main()

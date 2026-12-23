@@ -1,6 +1,6 @@
 // How well do simulated win rates predict real results? Takes real open-team-sheet games from the
 // replay cache (pnpm replays), plays each pair of teams with the bot and compares with who won.
-// Usage: pnpm validate [matchups=300] [gamesPerMatchup=10] [plan=all] [--workers=N] [--weights=file.json]
+// Usage: pnpm validate [matchups=300] [gamesPerMatchup=10] [plan=all] [--workers=N] [--weights=file.json] [--policy=off|sample|best]
 // `pnpm validate --compare=a.json,b.json` plays nothing: it compares two earlier runs on the same matchups.
 import { fork } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
@@ -11,6 +11,7 @@ import type { Member } from '../shared/dex'
 import { auc, bootstrap, compare, readSheet, score } from '../shared/sheets'
 import type { Row, Spread } from '../shared/sheets'
 import { playGame, playable, refused, settings } from '../shared/sim'
+import type { PolicyMode } from '../shared/sim'
 import { readReplays } from './replays.mjs'
 
 type Mode = 'none' | 'few' | 'all'
@@ -21,6 +22,10 @@ interface Done { index: number, prediction: number | null, ms: number, refused: 
 const weightsFlag = process.argv.find(a => a.startsWith('--weights='))
 const weightsFile = weightsFlag?.slice('--weights='.length)
 if (weightsFile) settings.weights = JSON.parse(readFileSync(weightsFile, 'utf8'))
+const policyFlag = process.argv.find(a => a.startsWith('--policy='))
+const policy = policyFlag?.slice('--policy='.length) as PolicyMode | undefined
+if (policy) settings.policy = { p1: policy, p2: policy }
+const flags = [weightsFlag, policyFlag].filter(f => f !== undefined)
 
 function run({ index, a, b, games, plan }: Job): Done {
   settings.plan = { p1: plan, p2: plan }
@@ -64,7 +69,7 @@ async function main() {
   const compared = process.argv.find(a => a.startsWith('--compare='))
   if (compared) return printComparison(compared.slice('--compare='.length).split(','))
   const flag = process.argv.find(a => a.startsWith('--workers='))
-  const args = process.argv.slice(2).filter(a => a !== flag && a !== weightsFlag)
+  const args = process.argv.slice(2).filter(a => a !== flag && !flags.includes(a))
   const matchups = Number(args[0] ?? 300)
   const games = Number(args[1] ?? 10)
   const plan = (args[2] ?? 'all') as Mode
@@ -101,7 +106,7 @@ async function main() {
   const queue = [...jobs]
   const start = Date.now()
   await Promise.all(Array.from({ length: Math.min(workers, jobs.length) }, () => new Promise<void>((resolve, reject) => {
-    const child = fork(fileURLToPath(import.meta.url), ['--child', ...(weightsFlag ? [weightsFlag] : [])], { execArgv: ['--import', 'jiti/register'] })
+    const child = fork(fileURLToPath(import.meta.url), ['--child', ...flags], { execArgv: ['--import', 'jiti/register'] })
     const next = () => {
       const job = queue.shift()
       if (job) child.send(job)
@@ -123,7 +128,7 @@ async function main() {
   })
   const n = rows.length
   if (!n) throw new Error('no matchup to score: run pnpm replays first')
-  const out = weightsFile ? `validate-${basename(weightsFile, '.json')}.json` : 'validate.json'
+  const out = `${['validate', weightsFile && basename(weightsFile, '.json'), policy && `policy-${policy}`].filter(Boolean).join('-')}.json`
   writeFileSync(new URL(`../.replays/${out}`, import.meta.url), JSON.stringify(rows) + '\n')
 
   const { accuracy, brier } = score(rows)

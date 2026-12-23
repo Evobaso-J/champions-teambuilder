@@ -22,9 +22,9 @@ export const statusFeature = (status: string, base?: { atk: number, spa: number 
 /** One pair's share of `first`: 1 when the first action speed is the higher one, half on a tie. */
 export const outspeeds = (mine: number, theirs: number) => (mine > theirs ? 1 : mine === theirs ? 0.5 : 0)
 
-type Seat = 'p1' | 'p2'
-interface Mon { species: string, hp: number, status: string, fainted: boolean, boosts: Record<string, number> }
-interface Side { mons: Map<string, Mon>, slots: Record<string, string>, conditions: Set<string> }
+export type Seat = 'p1' | 'p2'
+export interface Mon { species: string, hp: number, status: string, fainted: boolean, boosts: Record<string, number> }
+export interface Side { mons: Map<string, Mon>, slots: Record<string, string>, conditions: Set<string> }
 
 const BROUGHT = 4
 
@@ -44,12 +44,10 @@ const active = (side: Side) => Object.values(side.slots).flatMap((nick) => {
 
 // shortcut: a name the calculator does not know (Aegislash, a cosmetic forme) never counts in `first`,
 // map it to its base forme if one becomes common.
-/** Negated under Trick Room, like the simulator's. Base Speed approximates the simulator's stat. */
-function actionSpeed(side: Side, m: Mon, trickRoom: boolean) {
-  const stage = m.boosts.spe ?? 0
-  const speed = (baseStats(m)?.spe ?? NaN) * (stage >= 0 ? (2 + stage) / 2 : 2 / (2 - stage))
-    * (side.conditions.has('tailwind') ? 2 : 1) * (m.status === 'par' ? 0.5 : 1)
-  return trickRoom ? -speed : speed
+/** Negated under Trick Room, like the simulator's. */
+export function actionSpeed(speed: number, stage: number, tailwind: boolean, paralysed: boolean, trickRoom: boolean) {
+  const staged = speed * (stage >= 0 ? (2 + stage) / 2 : 2 / (2 - stage)) * (tailwind ? 2 : 1) * (paralysed ? 0.5 : 1)
+  return trickRoom ? -staged : staged
 }
 
 function count(side: Side, foe: Side, trickRoom: boolean): Features {
@@ -63,8 +61,10 @@ function count(side: Side, foe: Side, trickRoom: boolean): Features {
   for (const m of standing) {
     if (m.status) f[statusFeature(m.status, baseStats(m))]++
   }
+  // Base Speed approximates the simulator's stat.
+  const order = (s: Side, m: Mon) => actionSpeed(baseStats(m)?.spe ?? NaN, m.boosts.spe ?? 0, s.conditions.has('tailwind'), m.status === 'par', trickRoom)
   for (const m of active(side)) {
-    for (const t of active(foe)) f.first += outspeeds(actionSpeed(side, m, trickRoom), actionSpeed(foe, t, trickRoom))
+    for (const t of active(foe)) f.first += outspeeds(order(side, m), order(foe, t))
     const b = m.boosts
     f.offence += Math.max(b.atk ?? 0, b.spa ?? 0)
     f.speed += b.spe ?? 0
@@ -77,12 +77,14 @@ function count(side: Side, foe: Side, trickRoom: boolean): Features {
   return f
 }
 
-/** Both sides' counts at the start of every turn of a replay, and who won. Undefined without a winner. */
-export function readPositions(log: string[]): { winner: Seat, turns: Record<Seat, Features>[] } | undefined {
+/** The state of a game as its log has told it so far. */
+export interface State { sides: Record<Seat, Side>, trickRoom: boolean }
+
+/** Reads a replay log line by line: `visit` gets each line, split on "|", before it changes the state. Returns who won. */
+export function walk(log: string[], visit: (parts: string[], state: State) => void): Seat | undefined {
   const blank = (): Side => ({ mons: new Map(), slots: {}, conditions: new Set() })
   const sides: Record<Seat, Side> = { p1: blank(), p2: blank() }
   const names: Record<string, Seat> = {}
-  const turns: Record<Seat, Features>[] = []
   let trickRoom = false
   let winner: Seat | undefined
   const condition = (mon: Mon, text: string) => {
@@ -94,15 +96,16 @@ export function readPositions(log: string[]): { winner: Seat, turns: Record<Seat
   }
 
   for (let i = 0; i < log.length; i++) {
-    const [, cmd, a = '', b = '', c = ''] = log[i]!.split('|')
+    const parts = log[i]!.split('|')
+    const [, cmd, a = '', b = '', c = ''] = parts
     // The simulator's own logs write some lines twice after "|split|": a private view, then the public one.
     if (cmd === 'split') {
       i++
       continue
     }
+    visit(parts, { sides, trickRoom })
     if (cmd === 'player' && b) names[b] = a as Seat
     else if (cmd === 'win') winner = names[a]
-    else if (cmd === 'turn') turns.push({ p1: count(sides.p1, sides.p2, trickRoom), p2: count(sides.p2, sides.p1, trickRoom) })
     else if (cmd === '-fieldstart' && a === 'move: Trick Room') trickRoom = true
     else if (cmd === '-fieldend' && a === 'move: Trick Room') trickRoom = false
     // shortcut: swapped, copied and inverted stages (and Baton Pass, Court Change) are ignored,
@@ -152,5 +155,14 @@ export function readPositions(log: string[]): { winner: Seat, turns: Record<Seat
     else if (cmd === '-clearboost') mon.boosts = {}
     else if (cmd === '-clearnegativeboost') mon.boosts = Object.fromEntries(Object.entries(mon.boosts).filter(([, n]) => n > 0))
   }
+  return winner
+}
+
+/** Both sides' counts at the start of every turn of a replay, and who won. Undefined without a winner. */
+export function readPositions(log: string[]): { winner: Seat, turns: Record<Seat, Features>[] } | undefined {
+  const turns: Record<Seat, Features>[] = []
+  const winner = walk(log, ([, cmd], { sides, trickRoom }) => {
+    if (cmd === 'turn') turns.push({ p1: count(sides.p1, sides.p2, trickRoom), p2: count(sides.p2, sides.p1, trickRoom) })
+  })
   return winner && { winner, turns }
 }

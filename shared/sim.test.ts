@@ -2,7 +2,10 @@ import { Battle } from '@pkmn/sim'
 import type { ID } from '@pkmn/sim'
 import { describe, expect, it } from 'vitest'
 import { field } from './field'
+import { features, readDecisions } from './policy'
 import { showdownReplay } from './replay'
+import { readSheet } from './sheets'
+import { FORMAT } from './showdown'
 import * as sim from './sim'
 import { parseTeam } from './team'
 
@@ -93,6 +96,44 @@ describe('playGame', () => {
     quick()
     expect(sim.refused).toEqual([])
   }, 180_000)
+
+  it('can pick moves with the learned model, repeatably and without a refused choice', () => {
+    for (const policy of ['best', 'sample'] as const) {
+      sim.settings.policy = { p1: policy, p2: policy }
+      const results = [0, 1].map(i => playGame(field[i]!.members, field[i + 3]!.members, i))
+      expect([0, 1].map(i => playGame(field[i]!.members, field[i + 3]!.members, i))).toEqual(results)
+    }
+    sim.settings.policy = { p1: 'off', p2: 'off' }
+    expect(sim.refused).toEqual([])
+  }, 180_000)
+
+  it('sees in a live battle the position a replay of it shows', () => {
+    const sheets = [
+      ['Incineroar||SitrusBerry|Intimidate|FakeOut,FlareBlitz,Protect,PartingShot', 'Pelipper||FocusSash|Drizzle|Hurricane,Tailwind,Protect,WeatherBall'],
+      ['Garchomp||LifeOrb|RoughSkin|DragonClaw,RockSlide,Protect,SwordsDance', 'Sneasler||WhiteHerb|Unburden|CloseCombat,DireClaw,FakeOut,Protect'],
+    ].map(sheet => sheet.join(']'))
+    const battle = new Battle({ formatid: FORMAT, seed: '1,2,3,4' })
+    for (const [i, seat] of (['p1', 'p2'] as const).entries()) {
+      const team = readSheet(sheets[i]!).team.map(m => ({ ...m, name: m.species, level: 50, gender: '', evs: m.sp }))
+      battle.setPlayer(seat, { name: seat, team: team as never })
+    }
+    battle.makeChoices('team 12', 'team 12')
+    const live = battle.sides.map(side => sim.positionOf(battle, side))
+    battle.makeChoices('default', 'default')
+    const lines = [`|showteam|p1|${sheets[0]}`, `|showteam|p2|${sheets[1]}`, ...battle.log.join('\n').split('\n'), '|win|p1']
+
+    const first = readDecisions(lines)!.decisions.filter(d => d.actor.firstTurn)
+    expect(first.length).toBeGreaterThan(1)
+    for (const { position, actor, options } of first) {
+      const mine = live.find(p => p.own.active.some(a => a.species === actor.species))!
+      expect(mine).toEqual(position)
+      const me = mine.own.active.find(a => a.slot === actor.slot)!
+      for (const option of options) {
+        const target = mine.foe.active.find(t => t.slot === option.target?.slot)
+        expect(features(mine, me, { move: option.move, target }, {})).toEqual(features(position, actor, option, {}))
+      }
+    }
+  })
 
   it('exports a game as a Showdown replay file', () => {
     let log: string[] = []

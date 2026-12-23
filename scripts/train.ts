@@ -2,12 +2,11 @@
 // position at the start of every turn of the cached bo3 replays (pnpm replays).
 // Writes a candidate to .replays/weights.json; shared/weights.json is not touched.
 // Usage: pnpm train [--out=file.json]
-import { createHash } from 'node:crypto'
 import { writeFileSync } from 'node:fs'
-import { toID } from '@smogon/calc'
 import { FEATURES, readPositions, vector } from '../shared/positions'
 import type { Weights } from '../shared/positions'
 import handSet from '../shared/weights.json'
+import { dot, heldOut, invert } from './fit'
 import { readReplays } from './replays.mjs'
 
 interface Sample { x: number[], y: number }
@@ -15,7 +14,6 @@ const L2 = 1e-4
 /** Below this many training positions a learned weight is noise. */
 const ENOUGH = 200
 
-const dot = (a: number[], b: number[]) => a.reduce((sum, v, i) => sum + v * b[i]!, 0)
 const sigmoid = (z: number) => 1 / (1 + Math.exp(-z))
 
 /** Logistic regression without intercept, by gradient descent. */
@@ -33,20 +31,6 @@ function fit(samples: Sample[]) {
     if (gradient.every(g => Math.abs(g) < 1e-6)) return { w, iterations }
   }
   throw new Error('gradient descent did not converge')
-}
-
-/** Inverse of a symmetric positive definite matrix, by Gauss-Jordan elimination. */
-function invert(m: number[][]) {
-  const a = m.map((row, i) => [...row, ...row.map((_, j) => Number(i === j))])
-  for (let i = 0; i < a.length; i++) {
-    const pivot = a[i]![i]!
-    a[i] = a[i]!.map(v => v / pivot)
-    for (let r = 0; r < a.length; r++) {
-      const factor = a[r]![i]!
-      if (r !== i) a[r] = a[r]!.map((v, j) => v - factor * a[i]![j]!)
-    }
-  }
-  return a.map(row => row.slice(a.length))
 }
 
 /**
@@ -73,9 +57,7 @@ function standardErrors(w: number[], games: Sample[][]) {
 const games = readReplays('gen9championsvgc2026regmdbo3').flatMap(({ players, log }) => {
   const game = readPositions(log)
   if (!game) return []
-  // All games between two players land on the same side, so a bo3 series is never split.
-  const pair = players.map(toID).sort().join(' ')
-  const test = createHash('sha1').update(pair).digest().readUInt32BE() % 5 === 0
+  const test = heldOut(players)
   const samples = game.turns.map(({ p1, p2 }): Sample => {
     const theirs = vector(p2)
     return { x: vector(p1).map((v, i) => v - theirs[i]!), y: game.winner === 'p1' ? 1 : 0 }

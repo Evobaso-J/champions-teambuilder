@@ -1,50 +1,32 @@
 // Plays Champions doubles games between two teams with the Pokémon Showdown simulator.
 // Both sides are driven by the same bot, so a win rate compares teams, not players. The bot
-// weighs damage against what real players do with each Pokémon (shared/playbook.json).
+// weighs damage against what real players do with each Pokémon (shared/playbook.json), or, when
+// asked to, picks moves with the model of shared/policy.ts (shared/policy.json).
 // This file pulls in the whole simulator: load it with a dynamic import.
-import { Battle, Dex } from '@pkmn/sim'
-import type { ID, ModData, PRNGSeed } from '@pkmn/sim'
-// @ts-expect-error the package ships these types but leaves them out of its export map
-import * as champions from '@pkmn/mods/champions'
+// The rule takes policy.json for policy.ts, and its fix would merge the two imports.
+/* eslint-disable import/no-duplicates */
+import { Battle } from '@pkmn/sim'
+import type { PRNGSeed } from '@pkmn/sim'
 import { Field, Move, Pokemon, calculate, toID } from '@smogon/calc'
-import { calcSpecies, gen } from './dex'
+import { gen } from './dex'
 import type { Member } from './dex'
 import { FEATURES, noFeatures, outspeeds, statusFeature, vector } from './positions'
 import type { Features, Weights } from './positions'
+import { features as optionFeatures, moveOptions } from './policy'
+import type { Active, Habits as PickRates, PolicyFeature, Position, Team } from './policy'
+import { FORMAT, SINGLE_TARGET, dex, TERRAIN, WEATHER, calcName } from './showdown'
 import weightsJson from './weights.json'
 import playbookJson from './playbook.json'
-
-Dex.mod('champions' as ID, champions as unknown as ModData)
-
-// The in-game rules that matter to a simulated game: bring 6, pick 4, level 50.
-Dex.formats.extend([{
-  name: 'Champions Doubles',
-  mod: 'champions',
-  gameType: 'doubles',
-  ruleset: ['Team Preview', 'Cancel Mod', 'Picked Team Size = 4', 'Adjust Level = 50'],
-} as never])
-const FORMAT = 'championsdoubles' as ID
+import policyJson from './policy.json'
 
 type Sim = Battle['sides'][number]['pokemon'][number]
 type Side = Battle['sides'][number]
-
-const WEATHER = { sunnyday: 'Sun', raindance: 'Rain', sandstorm: 'Sand', snowscape: 'Snow' } as const
-const TERRAIN = { electricterrain: 'Electric', grassyterrain: 'Grassy', psychicterrain: 'Psychic', mistyterrain: 'Misty' } as const
-// Moves that hit a random foe (Struggle, Outrage) take no target.
-const SINGLE_TARGET = ['normal', 'any', 'adjacentFoe']
 
 const IVS = { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 }
 const toSet = (m: Member) => ({
   name: m.species, species: m.species, item: m.item, ability: m.ability, nature: m.nature,
   moves: m.moves, level: 50, gender: '', evs: m.sp, ivs: IVS,
 })
-
-/** Forms that only differ in looks (Vivillon, Alcremie...) are the base species to the calculator. */
-function calcName(species: Sim['species']): string {
-  const name = calcSpecies(species.name)
-  // Outside Champions a form may differ from its base in more than looks (regional forms).
-  return gen.species.get(toID(name)) || species.isNonstandard ? name : species.baseSpecies
-}
 
 /** Average damage of `move` as a fraction of the defender's full HP, from the current battle state. */
 export function damage(battle: Battle, attacker: Sim, defender: Sim, move: string): number {
@@ -81,10 +63,15 @@ const alive = (list: Sim[]) => list.filter(p => p && !p.fainted)
 interface Habits { bring: number, lead: number, switch: number, first: Record<string, number>, later: Record<string, number> }
 /** How real players use each Pokémon, measured on replays by scripts/playbook.mjs. */
 const playbook: { switch: number, species: Record<string, Habits>, moves: Record<string, number[]> } = playbookJson
+/** The model of which move players pick, written by `pnpm policy --save`. */
+const model = policyJson as unknown as { weights: Record<PolicyFeature, number>, habits: PickRates }
+/** `off`: the bot's own rules. `best`: the model's likeliest option. `sample`: one drawn with the model's odds. */
+export type PolicyMode = 'off' | 'sample' | 'best'
 /**
  * Switches to measure what each part of the bot changes.
  * `playbook` off: it plays on damage alone. `plan` per side: `none` plays on habits without looking
  * ahead, `few` tries four options, `all` tries every move.
+ * `policy` per side: who picks the move and its target.
  * `depth` is how many turns the planner plays ahead, `tries` how often it tries each option with different luck.
  */
 export const settings = {
@@ -92,6 +79,7 @@ export const settings = {
   // `all` with three tries is slow (seconds per game) and not measurably stronger than `few` in duels.
   // It is the default because its games are the ones worth reading: every move gets a fair try.
   plan: { p1: 'all', p2: 'all' } as Record<'p1' | 'p2', 'none' | 'few' | 'all'>,
+  policy: { p1: 'off', p2: 'off' } as Record<'p1' | 'p2', PolicyMode>,
   depth: 2,
   tries: 3,
   /** What each term of `standing()` is worth, in HP bars. */
@@ -148,6 +136,72 @@ interface ActiveRequest {
   canMegaEvo?: boolean
   trapped?: boolean
   maybeTrapped?: boolean
+}
+
+/** The position `side` sees, as shared/policy.ts reads it from a replay: only Pokémon already shown are on the bench. */
+export function positionOf(battle: Battle, side: Side): Position {
+  const mon = (p: Sim, slot: string): Active => ({
+    // The base forme changes only for good (Mega, Palafin), which is what a replay shows as the species.
+    species: p.baseSpecies.name,
+    base: p.set.species,
+    nick: p.name,
+    slot,
+    item: p.item ? p.getItem().name : '',
+    ability: p.getAbility().name,
+    nature: p.set.nature,
+    sp: p.set.evs,
+    moves: p.set.moves,
+    hp: p.hp / p.maxhp,
+    status: p.status,
+    boosts: Object.fromEntries(Object.entries(p.boosts).filter(([, n]) => n !== 0)),
+    firstTurn: p.activeMoveActions === 0,
+    // shortcut: a stalling move that failed does not count here, unlike in a replay, track the move if `protectAgain` matters.
+    stalled: !!p.volatiles.stall,
+  })
+  const team = (s: Side): Team => ({
+    active: s.active.flatMap((p, i) => (p && !p.fainted ? [mon(p, 'ab'[i]!)] : [])),
+    bench: alive(s.pokemon).filter(p => !p.isActive && p.previouslySwitchedIn).map(p => mon(p, '')),
+    conditions: new Set(Object.keys(s.sideConditions)),
+    megaUsed: s.pokemon.some(p => p.baseSpecies.isMega),
+  })
+  return {
+    own: team(side),
+    foe: team(side.foe),
+    weather: battle.field.weather,
+    terrain: battle.field.terrain,
+    trickRoom: !!battle.field.pseudoWeather.trickroom,
+  }
+}
+
+/** The move and target the model picks, as a choice. Undefined when there is nothing for it to decide. */
+// shortcut: each slot picks alone, nothing stops both from aiming at a foe one hit would knock out, add it to the features if it costs games.
+function policyMove(battle: Battle, side: Side, me: Sim, req: ActiveRequest, mode: PolicyMode, attacksOnly = false): string | undefined {
+  const usable = req.moves.filter(m => !m.disabled && m.pp !== 0)
+  if (usable.length < 2) return
+  const position = positionOf(battle, side)
+  const i = side.active.indexOf(me)
+  const actor = position.own.active.find(a => a.slot === 'ab'[i])!
+  const options = moveOptions(position, actor).flatMap((option) => {
+    const n = req.moves.findIndex(m => m.id === toID(option.move))
+    const m = req.moves[n]
+    if (!m || !usable.includes(m) || (attacksOnly && dex.moves.get(m.id).category === 'Status')) return []
+    const values = Object.entries(optionFeatures(position, actor, option, model.habits))
+    return [{ option, n, target: m.target, score: values.reduce((sum, [k, v]) => sum + v * model.weights[k as PolicyFeature], 0) }]
+  })
+  if (!options.length) return
+  let pick = options.reduce((a, b) => (b.score > a.score ? b : a))
+  if (mode === 'sample') {
+    const odds = options.map(o => Math.exp(o.score - pick.score))
+    let left = battle.prng.random() * odds.reduce((sum, v) => sum + v, 0)
+    pick = options[odds.findIndex(v => (left -= v) < 0)] ?? pick
+  }
+  // The partner's slot is named even when it is empty; a healing move aimed at one Pokémon goes there.
+  const partner = -(2 - i)
+  let at: number | undefined
+  if (SINGLE_TARGET.includes(pick.target)) at = pick.option.target ? 'ab'.indexOf(pick.option.target.slot) + 1 : partner
+  else if (pick.target === 'adjacentAlly') at = partner
+  else if (pick.target === 'adjacentAllyOrSelf') at = -(i + 1)
+  return `move ${pick.n + 1}${at === undefined ? '' : ` ${at}`}`
 }
 
 /** Picks one move for an active Pokémon. `planned` holds the damage its partner already aimed at each foe. */
@@ -284,7 +338,9 @@ function choose(battle: Battle, side: Side, vary: Variation = {}): string {
       return `switch ${side.pokemon.indexOf(retreat) + 1}`
     }
     if (evolve) mega = false
-    return pickMove(battle, side, me, active, planned, vary.attacksOnly) + suffix
+    const mode = settings.policy[side.id as 'p1' | 'p2']
+    const learned = mode !== 'off' && policyMove(battle, side, me, active, mode, vary.attacksOnly)
+    return (learned || pickMove(battle, side, me, active, planned, vary.attacksOnly)) + suffix
   }).join(', ')
 }
 

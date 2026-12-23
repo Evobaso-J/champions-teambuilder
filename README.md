@@ -16,6 +16,7 @@ pnpm playbook   # refresh shared/playbook.json: players' habits from those repla
 pnpm spreads    # nature and stat points from Pikalytics for species outside the meta, for validate
 pnpm validate   # how well simulated win rates predict real results (--compare=a.json,b.json: two runs)
 pnpm train      # learn the position weights from those replays, into .replays/weights.json
+pnpm policy     # learn which move players pick in a position, into .replays/policy.json
 pnpm fidelity   # compare the bot's play with the playbook
 pnpm duel       # one way of planning against another, same teams
 pnpm baseline   # replay the top teams against each other, into shared/baseline.json (a minute)
@@ -79,6 +80,11 @@ whatever order the workers finish in.
   and Trick Room. The replay reader only knows base Speed, the simulator the real one. The weights are in `shared/weights.json`, hand-set. `pnpm train` fits them on
   who won the cached games and writes a candidate to `.replays/weights.json`; try it with
   `pnpm validate --weights=.replays/weights.json` before adopting it.
+- `pnpm policy` learns from the cached games which move a player picks given the position (partner,
+  foes, HP, speed order, field) and reports, on held-out games, how often it guesses the pick and
+  what each feature weighs. `pnpm policy --save` writes the model to `shared/policy.json`; the bot
+  picks moves with it only when `settings.policy` says so (off by default): try it with
+  `pnpm duel 20 none none --policy=best,off` or `pnpm validate --policy=best`.
 - `shared/baseline.json` holds each top team's win rate against the others with this bot.
 - The bot is not validated: on an earlier field of 20 ladder teams its win rates did not follow
   the teams' real results (rank correlation -0.16). The tab is marked experimental for that reason.

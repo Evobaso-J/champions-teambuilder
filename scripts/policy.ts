@@ -1,0 +1,181 @@
+// Learns which move a player picks, given the position: a conditional logit over the options of every
+// move choice in the cached bo3 replays (pnpm replays). Writes the model to .replays/policy.json,
+// or with --save to shared/policy.json, the one the bot plays with.
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { features, habitKey, readDecisions } from '../shared/policy'
+import type { Decision, Habits, PolicyFeature } from '../shared/policy'
+import type { Spread } from '../shared/sheets'
+import { dex } from '../shared/showdown'
+import { dot, heldOut, invert } from './fit'
+import { readReplays } from './replays.mjs'
+
+/** `x` holds one row of features per option. */
+interface Sample { x: number[][], picked: number, decision: Decision }
+const L2 = 1e-4
+/** A rate over fewer chances than this is noise, as in scripts/replay-stats.mjs. */
+const MIN_CHANCES = 15
+
+/** How often each move was picked when it was there to pick, by species and overall. */
+function habitRates(decisions: Decision[]): Habits {
+  const chances: Record<string, number> = {}
+  const picks: Record<string, number> = {}
+  for (const { actor, options, picked } of decisions) {
+    for (const move of actor.moves) {
+      for (const species of [actor.base, '']) {
+        const key = habitKey(species, move, actor.firstTurn)
+        chances[key] = (chances[key] ?? 0) + 1
+        picks[key] = (picks[key] ?? 0) + Number(options[picked]!.move === move)
+      }
+    }
+  }
+  return Object.fromEntries(Object.entries(chances).filter(([, n]) => n >= MIN_CHANCES).map(([key, n]) => [key, picks[key]! / n]))
+}
+
+function probabilities(w: number[], x: number[][]) {
+  const scores = x.map(row => dot(w, row))
+  const top = Math.max(...scores)
+  const odds = scores.map(s => Math.exp(s - top))
+  const total = odds.reduce((sum, v) => sum + v, 0)
+  return odds.map(v => v / total)
+}
+
+/** The gradient of one decision's log loss: the expected features minus the picked ones. */
+function slope(w: number[], { x, picked }: Sample) {
+  const p = probabilities(w, x)
+  return w.map((_, i) => x.reduce((sum, row, o) => sum + p[o]! * row[i]!, 0) - x[picked]![i]!)
+}
+
+/** Gradient descent with momentum, restarted whenever it points uphill. */
+function fit(samples: Sample[]) {
+  let w = samples[0]!.x[0]!.map(() => 0)
+  let ahead = w
+  let momentum = 1
+  // The loss is no more curved than the mean of each decision's largest squared row.
+  const step = 1 / (samples.reduce((sum, s) => sum + Math.max(...s.x.map(row => dot(row, row))), 0) / samples.length + L2)
+  for (let iterations = 1; iterations <= 100_000; iterations++) {
+    const gradient = ahead.map(v => L2 * v)
+    for (const sample of samples) {
+      const g = slope(ahead, sample)
+      for (let i = 0; i < g.length; i++) gradient[i]! += g[i]! / samples.length
+    }
+    if (gradient.every(g => Math.abs(g) < 1e-5)) return { w: ahead, iterations }
+    const next = ahead.map((v, i) => v - step * gradient[i]!)
+    const uphill = dot(gradient, next.map((v, i) => v - w[i]!)) > 0
+    const following = uphill ? 1 : (1 + Math.sqrt(1 + 4 * momentum ** 2)) / 2
+    ahead = uphill ? next : next.map((v, i) => v + (momentum - 1) / following * (v - w[i]!))
+    momentum = following
+    w = next
+  }
+  throw new Error('gradient descent did not converge')
+}
+
+/** Standard error of each weight, clustered by game as in scripts/train.ts. */
+function standardErrors(w: number[], games: Sample[][]) {
+  const count = games.reduce((sum, g) => sum + g.length, 0)
+  const hessian = w.map((_, i) => w.map((_, j) => (i === j ? L2 : 0)))
+  const scores = games.map((samples) => {
+    const score = w.map(() => 0)
+    for (const sample of samples) {
+      const p = probabilities(w, sample.x)
+      const g = slope(w, sample)
+      const mean = w.map((_, i) => g[i]! + sample.x[sample.picked]![i]!)
+      for (let i = 0; i < w.length; i++) {
+        score[i]! += g[i]! / count
+        for (let j = 0; j < w.length; j++) {
+          hessian[i]![j]! += (sample.x.reduce((sum, row, o) => sum + p[o]! * row[i]! * row[j]!, 0) - mean[i]! * mean[j]!) / count
+        }
+      }
+    }
+    return score
+  })
+  return invert(hessian).map(row => Math.sqrt(scores.reduce((sum, s) => sum + dot(row, s) ** 2, 0)))
+}
+
+// Written by `pnpm spreads`.
+const spreadsFile = new URL('../.replays/spreads.json', import.meta.url)
+const spreads: Record<string, Spread> = existsSync(spreadsFile) ? JSON.parse(readFileSync(spreadsFile, 'utf8')) : {}
+
+const skipped: Record<string, number> = {}
+let unreadable = 0
+const games = readReplays('gen9championsvgc2026regmdbo3').flatMap(({ players, log }) => {
+  const game = readDecisions(log, spreads)
+  if (!game) {
+    unreadable++
+    return []
+  }
+  for (const [reason, n] of Object.entries(game.skipped)) skipped[reason] = (skipped[reason] ?? 0) + n
+  return [{ test: heldOut(players), decisions: game.decisions }]
+})
+const habits = habitRates(games.filter(g => !g.test).flatMap(g => g.decisions))
+let names: PolicyFeature[] = []
+const sampled = games.map(({ test, decisions }) => ({
+  test,
+  samples: decisions.map((decision): Sample => {
+    const rows = decision.options.map(o => features(decision.position, decision.actor, o, habits))
+    names = Object.keys(rows[0]!) as PolicyFeature[]
+    return { x: rows.map(r => Object.values(r)), picked: decision.picked, decision }
+  }),
+}))
+const trained = sampled.filter(g => !g.test).map(g => g.samples)
+const train = trained.flat()
+const test = sampled.filter(g => g.test).flatMap(g => g.samples)
+
+console.log(`logs skipped without both sheets or a winner: ${unreadable}`)
+console.log(`choices left out: ${Object.entries(skipped).map(([reason, n]) => `${reason} ${n}`).join(', ')}`)
+console.log(`train: ${trained.length} games, ${train.length} decisions`)
+console.log(`held out: ${sampled.length - trained.length} games, ${test.length} decisions, ${(test.reduce((sum, s) => sum + s.x.length, 0) / test.length).toFixed(2)} options on average`)
+
+const percent = (x: number) => `${(100 * x).toFixed(1)}%`
+/** Tied best options share the hit. */
+function hit(p: number[], picked: number) {
+  const top = Math.max(...p)
+  return p[picked] === top ? 1 / p.filter(v => v === top).length : 0
+}
+function judge(label: string, w: number[], samples: Sample[]) {
+  let right = 0
+  let loss = 0
+  for (const { x, picked } of samples) {
+    const p = probabilities(w, x)
+    right += hit(p, picked) / samples.length
+    loss -= Math.log(p[picked]!) / samples.length
+  }
+  console.log(`${label}: top-1 ${percent(right)}, log loss ${loss.toFixed(4)}`)
+}
+
+/** Fits on these features alone and judges on the held-out decisions. */
+function model(label: string, used: PolicyFeature[]) {
+  const only = (s: Sample): Sample => ({ ...s, x: s.x.map(row => used.map(k => row[names.indexOf(k)]!)) })
+  const { w, iterations } = fit(train.map(only))
+  judge(`${label} (${iterations} iterations)`, w, test.map(only))
+  return w
+}
+
+judge('(a) uniform', names.map(() => 0), test)
+model('(b) habit', ['habit'])
+model('(c) habit + dmg + ko', ['habit', 'dmg', 'ko'])
+const w = model('(d) full', names)
+
+const stalling = (s: Sample) => !!dex.moves.get(s.decision.options[s.picked]!.move).stallingMove
+const category = (s: Sample) => dex.moves.get(s.decision.options[s.picked]!.move).category
+for (const [label, keep] of [
+  ['first turn out', (s: Sample) => s.decision.actor.firstTurn],
+  ['later turns', (s: Sample) => !s.decision.actor.firstTurn],
+  ['picked a damaging move', (s: Sample) => category(s) !== 'Status'],
+  ['picked a stalling move', stalling],
+  ['picked another status move', (s: Sample) => category(s) === 'Status' && !stalling(s)],
+] as const) {
+  const part = test.filter(keep)
+  judge(`(d) ${label}, ${part.length} decisions`, w, part)
+}
+
+const errors = standardErrors(w, trained)
+const options = train.flatMap(s => s.x)
+console.table(Object.fromEntries(names.map((name, i) => [name, {
+  'weight': Math.round(w[i]! * 1000) / 1000,
+  '± se': Math.round(errors[i]! * 1000) / 1000,
+  'options': percent(options.filter(row => row[i] !== 0).length / options.length),
+}])))
+
+const out = process.argv.includes('--save') ? 'shared/policy.json' : '.replays/policy.json'
+writeFileSync(new URL(`../${out}`, import.meta.url), JSON.stringify({ weights: Object.fromEntries(names.map((name, i) => [name, w[i]])), habits }) + '\n')
+console.log(`wrote ${out}`)

@@ -12,8 +12,8 @@ import { gen } from './dex'
 import type { Member } from './dex'
 import { FEATURES, noFeatures, outspeeds, statusFeature, vector } from './positions'
 import type { Features, Weights } from './positions'
-import { features as optionFeatures, moveOptions } from './policy'
-import type { Active, Habits as PickRates, PolicyFeature, Position, Team } from './policy'
+import { features as optionFeatures, moveOptions, pairFeatures } from './policy'
+import type { Active, Habits as PickRates, Half, PairFeature, PolicyFeature, Position, Team } from './policy'
 import { FORMAT, SINGLE_TARGET, dex, TERRAIN, WEATHER, calcName } from './showdown'
 import weightsJson from './weights.json'
 import playbookJson from './playbook.json'
@@ -64,7 +64,12 @@ interface Habits { bring: number, lead: number, switch: number, first: Record<st
 /** How real players use each Pokémon, measured on replays by scripts/playbook.mjs. */
 const playbook: { switch: number, species: Record<string, Habits>, moves: Record<string, number[]> } = playbookJson
 /** The model of which move players pick, written by `pnpm policy --save`. */
-const model = policyJson as unknown as { weights: Record<PolicyFeature, number>, habits: PickRates }
+const model = policyJson as unknown as {
+  weights: Record<PolicyFeature, number>
+  habits: PickRates
+  /** For two Pokémon picking together: their own weights and what the pair does. */
+  pair: { weights: Record<PolicyFeature, number>, together: Record<PairFeature, number> }
+}
 /** `off`: the bot's own rules. `best`: the model's likeliest option. `sample`: one drawn with the model's odds. */
 export type PolicyMode = 'off' | 'sample' | 'best'
 /**
@@ -173,9 +178,13 @@ export function positionOf(battle: Battle, side: Side): Position {
   }
 }
 
-/** The move and target the model picks, as a choice. Undefined when there is nothing for it to decide. */
-// shortcut: each slot picks alone, nothing stops both from aiming at a foe one hit would knock out, add it to the features if it costs games.
-function policyMove(battle: Battle, side: Side, me: Sim, req: ActiveRequest, mode: PolicyMode, attacksOnly = false): string | undefined {
+const weigh = <K extends string>(x: Record<K, number>, weights: Record<K, number>) =>
+  Object.entries<number>(x).reduce((sum, [k, v]) => sum + v * weights[k as K], 0)
+
+interface Candidate extends Half { n: number, target: string }
+
+/** What the model can choose from for one Pokémon. Undefined when there is nothing for it to decide. */
+function policyOptions(battle: Battle, side: Side, me: Sim, req: ActiveRequest, attacksOnly = false): Candidate[] | undefined {
   const usable = req.moves.filter(m => !m.disabled && m.pp !== 0)
   if (usable.length < 2) return
   const position = positionOf(battle, side)
@@ -185,16 +194,34 @@ function policyMove(battle: Battle, side: Side, me: Sim, req: ActiveRequest, mod
     const n = req.moves.findIndex(m => m.id === toID(option.move))
     const m = req.moves[n]
     if (!m || !usable.includes(m) || (attacksOnly && dex.moves.get(m.id).category === 'Status')) return []
-    const values = Object.entries(optionFeatures(position, actor, option, model.habits))
-    return [{ option, n, target: m.target, score: values.reduce((sum, [k, v]) => sum + v * model.weights[k as PolicyFeature], 0) }]
+    return [{ option, n, target: m.target, x: optionFeatures(position, actor, option, model.habits) }]
   })
-  if (!options.length) return
-  let pick = options.reduce((a, b) => (b.score > a.score ? b : a))
-  if (mode === 'sample') {
-    const odds = options.map(o => Math.exp(o.score - pick.score))
-    let left = battle.prng.random() * odds.reduce((sum, v) => sum + v, 0)
-    pick = options[odds.findIndex(v => (left -= v) < 0)] ?? pick
-  }
+  if (options.length) return options
+}
+
+/** The likeliest of the scored entries, or with `sample` one drawn with the model's odds. */
+function draw<T extends { score: number }>(battle: Battle, scored: T[], mode: PolicyMode): T {
+  const top = scored.reduce((a, b) => (b.score > a.score ? b : a))
+  if (mode !== 'sample') return top
+  const odds = scored.map(o => Math.exp(o.score - top.score))
+  let left = battle.prng.random() * odds.reduce((sum, v) => sum + v, 0)
+  return scored[odds.findIndex(v => (left -= v) < 0)] ?? top
+}
+
+/** One choice per list of candidates: a lone Pokémon picks by itself, two pick as a pair. */
+function policyPick(battle: Battle, [one, two]: Candidate[][], mode: PolicyMode): Candidate[] {
+  if (!two) return [draw(battle, one!.map(c => ({ c, score: weigh(c.x, model.weights) })), mode).c]
+  const { weights, together } = model.pair
+  const second = two.map(b => ({ b, score: weigh(b.x, weights) }))
+  const pairs = one!.flatMap((a) => {
+    const score = weigh(a.x, weights)
+    return second.map(o => ({ picks: [a, o.b], score: score + o.score + weigh(pairFeatures(a, o.b), together) }))
+  })
+  return draw(battle, pairs, mode).picks
+}
+
+/** The candidate of the Pokémon in slot `i` as the simulator's choice. */
+function policyChoice(i: number, pick: Candidate): string {
   // The partner's slot is named even when it is empty; a healing move aimed at one Pokémon goes there.
   const partner = -(2 - i)
   let at: number | undefined
@@ -320,7 +347,10 @@ function choose(battle: Battle, side: Side, vary: Variation = {}): string {
   const incoming = new Set<Sim>()
   // One Mega Evolution per game: the first Pokémon that can takes it.
   let mega = true
-  return (req.active ?? []).map((active, i) => {
+  const mode = settings.policy[side.id as 'p1' | 'p2']
+  // The slots the model moves: they are filled in last, so two can be chosen together.
+  const learned: { i: number, suffix: string, options: Candidate[] }[] = []
+  const choices = (req.active ?? []).map((active, i) => {
     const me = side.active[i]
     if (!me || me.fainted || me.volatiles.commanding) return 'pass'
     const evolve = mega && active.canMegaEvo
@@ -338,10 +368,18 @@ function choose(battle: Battle, side: Side, vary: Variation = {}): string {
       return `switch ${side.pokemon.indexOf(retreat) + 1}`
     }
     if (evolve) mega = false
-    const mode = settings.policy[side.id as 'p1' | 'p2']
-    const learned = mode !== 'off' && policyMove(battle, side, me, active, mode, vary.attacksOnly)
-    return (learned || pickMove(battle, side, me, active, planned, vary.attacksOnly)) + suffix
-  }).join(', ')
+    const options = mode !== 'off' && policyOptions(battle, side, me, active, vary.attacksOnly)
+    if (options) {
+      learned.push({ i, suffix, options })
+      return ''
+    }
+    return pickMove(battle, side, me, active, planned, vary.attacksOnly) + suffix
+  })
+  if (learned.length) {
+    const picks = policyPick(battle, learned.map(l => l.options), mode)
+    for (const [k, { i, suffix }] of learned.entries()) choices[i] = policyChoice(i, picks[k]!) + suffix
+  }
+  return choices.join(', ')
 }
 
 /**

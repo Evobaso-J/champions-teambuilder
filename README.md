@@ -85,6 +85,8 @@ whatever order the workers finish in.
   what each feature weighs. `pnpm policy --save` writes the model to `shared/policy.json`; the bot
   picks moves with it only when `settings.policy` says so (off by default): try it with
   `pnpm duel 20 none none --policy=best,off` or `pnpm validate --policy=best`.
+  When both Pokémon of a side pick by the model they pick as a pair (doubling into one foe, Fake Out
+  to cover set-up...); `pnpm policy --pair` compares that with two separate picks on held-out turns.
 - `shared/baseline.json` holds each top team's win rate against the others with this bot.
 - The bot is not validated: on an earlier field of 20 ladder teams its win rates did not follow
   the teams' real results (rank correlation -0.16). The tab is marked experimental for that reason.

@@ -413,8 +413,11 @@ export type PolicyFeature = keyof ReturnType<typeof features>
 /** One partner's side of a pair: the option and the features `features()` gave it. */
 export interface Half { option: Option, x: ReturnType<typeof features> }
 
+/** What pairing reads of a `Half`: the cached rows of scripts/policy.ts keep no more. */
+interface PairHalf { option: { move: string, target?: { slot: string }, switchTo?: unknown }, x: Half['x'] }
+
 /** What the two options of a side do together. */
-export function pairFeatures(a: Half, b: Half) {
+export function pairFeatures(a: PairHalf, b: PairHalf) {
   const [one, two] = [a, b].map(({ option, x }) => {
     const move = dex.moves.get(option.move)
     const damaging = !option.switchTo && move.category !== 'Status'

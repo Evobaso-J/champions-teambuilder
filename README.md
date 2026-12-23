@@ -93,6 +93,8 @@ whatever order the workers finish in.
   to cover set-up...); `pnpm policy --pair` compares that with two separate picks on held-out turns.
   `pnpm policy --switch` also learns when players switch out, as an experiment the bot does not use:
   it writes `.replays/policy-switch.json`.
+  The rows it reads from the replays are cached in `.replays/rows-*.bin` until the code, the data or
+  the replays change; `--no-cache` computes them again.
 - `pnpm bring` learns from the cached games which two of six a player leads and which two wait behind them,
   given both team sheets and the earlier games of the series, and reports on held-out games how often it
   guesses them. The bot does not use it yet.

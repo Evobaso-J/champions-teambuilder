@@ -8,7 +8,7 @@ export default defineConfig({
       {
         test: {
           name: 'unit',
-          include: ['app/**/*.{test,spec}.ts', 'shared/**/*.{test,spec}.ts'],
+          include: ['app/**/*.{test,spec}.ts', 'shared/**/*.{test,spec}.ts', 'scripts/**/*.test.ts'],
           exclude: ['**/*.nuxt.{test,spec}.ts'],
           environment: 'node',
         },

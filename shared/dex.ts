@@ -6,6 +6,12 @@ import metaJson from './meta.json'
 /** Pokémon Champions is generation 0 in the damage calculator. */
 export const gen = Generations.get(0)
 
+/**
+ * The calculator's name for a species the simulator calls differently. It has no plain Aegislash:
+ * `-Both` is the forme with Blade's attack and Shield's defence.
+ */
+export const calcSpecies = (name: string) => (name === 'Aegislash' ? 'Aegislash-Both' : name)
+
 export const STATS: StatID[] = ['hp', 'atk', 'def', 'spa', 'spd', 'spe']
 /** Stat point caps enforced by Showdown's Champions validator. */
 export const SP_MAX = 32

@@ -13,7 +13,7 @@ pnpm test run   # tests
 pnpm meta       # refresh shared/meta.json and shared/teams.json from Pikalytics
 pnpm replays    # cache public Showdown replays in .replays/
 pnpm playbook   # refresh shared/playbook.json: players' habits from those replays
-pnpm validate   # how well simulated win rates predict real results
+pnpm validate   # how well simulated win rates predict real results (--compare=a.json,b.json: two runs)
 pnpm train      # learn the position weights from those replays, into .replays/weights.json
 pnpm fidelity   # compare the bot's play with the playbook
 pnpm duel       # one way of planning against another, same teams
@@ -83,6 +83,9 @@ whatever order the workers finish in.
 - `pnpm replays` saves replay logs in `.replays/`, each downloaded once. `pnpm validate` then
   simulates the teams of real open-team-sheet games and reports how well the simulated win rate
   predicts who won (AUC, accuracy, Brier score). Run it after any change to the bot.
+  Sheets hide nature and stat points: a Pokémon outside `shared/meta.json` gets a default for its role.
+  `pnpm validate --compare=a.json,b.json` compares two runs on the same matchups, with a 95%
+  interval on each difference; a difference whose interval holds 0 is not yet told from noise.
 - Run `pnpm baseline` after `pnpm meta` or after any change to the bot.
 
 ## AI advice

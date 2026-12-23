@@ -6,8 +6,8 @@ import { Battle, Dex } from '@pkmn/sim'
 import type { ID, ModData, PRNGSeed } from '@pkmn/sim'
 // @ts-expect-error the package ships these types but leaves them out of its export map
 import * as champions from '@pkmn/mods/champions'
-import { Field, Move, Pokemon, calculate } from '@smogon/calc'
-import { gen } from './dex'
+import { Field, Move, Pokemon, calculate, toID } from '@smogon/calc'
+import { calcSpecies, gen } from './dex'
 import type { Member } from './dex'
 import { FEATURES, noFeatures, vector } from './positions'
 import type { Features, Weights } from './positions'
@@ -39,12 +39,19 @@ const toSet = (m: Member) => ({
   moves: m.moves, level: 50, gender: '', evs: m.sp, ivs: IVS,
 })
 
+/** Forms that only differ in looks (Vivillon, Alcremie...) are the base species to the calculator. */
+function calcName(species: Sim['species']): string {
+  const name = calcSpecies(species.name)
+  // Outside Champions a form may differ from its base in more than looks (regional forms).
+  return gen.species.get(toID(name)) || species.isNonstandard ? name : species.baseSpecies
+}
+
 /** Average damage of `move` as a fraction of the defender's full HP, from the current battle state. */
-function damage(battle: Battle, attacker: Sim, defender: Sim, move: string): number {
+export function damage(battle: Battle, attacker: Sim, defender: Sim, move: string): number {
   const mon = (p: Sim) => {
     // A Pokémon that can still Mega Evolve is rated as its Mega: that is how it will fight.
     const mega = p.canMegaEvo ? battle.dex.species.get(p.canMegaEvo) : null
-    return new Pokemon(gen, mega?.name ?? p.species.name, {
+    return new Pokemon(gen, calcName(mega ?? p.species), {
       level: 50, item: p.item ? p.getItem().name : undefined, ability: mega?.abilities[0] ?? p.getAbility().name,
       nature: p.set.nature, evs: p.set.evs, boosts: p.boosts, curHP: p.hp,
     })

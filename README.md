@@ -45,7 +45,7 @@ with `NODE_USE_ENV_PROXY=1`.
 `shared/sim.ts` plays full games with the Pokémon Showdown simulator (`@pkmn/sim` with the
 Champions mod) between the user's team and the ten teams in `shared/teams.json`.
 Games run in the browser on Web Workers, one per core but one and eight at most
-(`app/workers/sim.worker.ts`), and fall back to the main thread if a worker cannot start.
+(`app/workers/sim.worker.ts`), and never on the main thread, so the page stays usable: if no worker can start, the page says so.
 The schedule of games is drawn up front from a fixed seed, so a team gets the same result
 whatever order the workers finish in.
 

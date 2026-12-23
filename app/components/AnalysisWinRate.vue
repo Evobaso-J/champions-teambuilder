@@ -319,6 +319,7 @@ watch(() => state.value.games, (games) => {
           class="flex-1 text-[13px] leading-[18px]"
         >
           {{ t('winrate.running', { games: state.games, total: state.total }) }}
+          {{ t('winrate.threads', { n: state.threads ?? 0 }, state.threads ?? 0) }}
         </p>
         <UButton
           color="neutral"
@@ -336,8 +337,15 @@ watch(() => state.value.games, (games) => {
         :aria-label="t('winrate.progress', { games: state.games, total: state.total })"
       />
     </div>
+    <UAlert
+      v-if="ready && state.blocked"
+      color="error"
+      variant="subtle"
+      icon="i-lucide-triangle-alert"
+      :title="t('winrate.blocked')"
+    />
     <div
-      v-else
+      v-if="ready && !state.running"
       class="flex gap-2"
     >
       <UButton

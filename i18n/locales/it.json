@@ -165,7 +165,7 @@
     "failed": "Salvataggio non riuscito o annullato.",
     "open": "Apri in Showdown",
     "openHint": "Apre la partita animata nel visualizzatore di Showdown, in una nuova scheda. Serve la connessione.",
-    "blocked": "Il browser ha bloccato la nuova scheda: consenti i popup per questo sito, oppure scarica il file.",
+    "blocked": "Questo browser non permette i processi in background: la simulazione non può partire senza bloccare la pagina. Prova in un altro browser.",
     "verdict": "{percent}% ±{margin} su {games} partite, obiettivo {target}%",
     "verdictNone": "Nessuna simulazione ancora: avviane una qui sotto.",
     "played": "{n} partite",
@@ -185,7 +185,8 @@
     "level": "in parità",
     "noReplays": "Nessuna partita salvata contro questo team.",
     "opponentTied": "{title}: vinte {won}, pari {tied}, perse {lost}. Apri le partite.",
-    "tied": "pari"
+    "tied": "pari",
+    "threads": "In background su {n} processo: puoi continuare a usare la pagina. | In background su {n} processi: puoi continuare a usare la pagina."
   },
   "replay": {
     "turn": "Turno {what}",

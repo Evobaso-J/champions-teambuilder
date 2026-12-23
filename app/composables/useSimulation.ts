@@ -1,5 +1,6 @@
 import { field, mulberry32, pickOpponent } from '~~/shared/field'
 import type { Member } from '~~/shared/dex'
+import workerUrl from '../workers/sim.worker.ts?worker&url'
 
 interface Simulation {
   running: boolean
@@ -8,6 +9,10 @@ interface Simulation {
   wins: number
   /** Games, wins (a tie is half a win) and ties against each team of the field, in the field's order, with the first games kept to watch. */
   opponents: { games: number, wins: number, ties?: number, replays: Replay[] }[]
+  /** How many background threads are playing. */
+  threads?: number
+  /** This browser refused to start background threads, so no game was played. */
+  blocked?: boolean
 }
 
 export interface Replay { game: number, won: boolean, tied?: boolean, seat: 'p1' | 'p2', log: string[] }
@@ -105,46 +110,58 @@ export function useSimulation() {
 
     // One thread per core, leaving one for the page.
     const size = Math.max(1, Math.min(MAX_WORKERS, (navigator.hardwareConcurrency || 2) - 1, total))
-    await new Promise<void>((resolve) => {
-      let next = 0
+    let next = 0
+    const again: Job[] = []
+
+    /** Plays what is left on threads started from `source`. Games never run on the page's own thread: one game would freeze it for seconds. */
+    const playOn = (source: string) => new Promise<boolean>((resolve) => {
       try {
-        pool = Array.from({ length: size }, () => new Worker(new URL('../workers/sim.worker.ts', import.meta.url), { type: 'module' }))
+        pool = Array.from({ length: size }, () => new Worker(source, { type: 'module' }))
       }
       catch {
-        return resolve()
+        return resolve(false)
       }
+      state.value.threads = pool.length
       for (const worker of pool) {
+        let doing: Job | undefined
         const feed = () => {
-          const job = jobs[next++]
-          if (job) worker.postMessage({ job, team: members })
+          doing = again.pop() ?? jobs[next++]
+          if (doing) worker.postMessage({ job: doing, team: members })
         }
         worker.onmessage = ({ data }: MessageEvent<{ job: Job, result: number, log: string[] }>) => {
           record(data.job, data.result, data.log)
-          if (mine !== run || played.size === total) resolve()
+          if (mine !== run || played.size === total) resolve(true)
           else feed()
         }
-        // A thread that cannot load or crashes: stop them all, the loop below plays what is left.
-        worker.onerror = () => resolve()
+        // A thread that cannot load or crashes hands its game to the others.
+        worker.onerror = () => {
+          worker.terminate()
+          pool = pool.filter(w => w !== worker)
+          if (doing) again.push(doing)
+          if (!pool.length) resolve(false)
+        }
         feed()
       }
     })
-    stop()
 
-    // Without threads, or after one failed, the remaining games run here, one per tick so the page stays alive.
-    if (mine === run && played.size < total) {
-      const { playGame } = await import('~~/shared/sim')
-      for (const job of jobs) {
-        if (mine !== run) return
-        if (played.has(job.game)) continue
-        let log: string[] = []
-        const keep = job.keep ? (lines: string[]) => (log = lines) : undefined
-        const foe = field[job.opponent]!.members
-        const result = job.swap ? 1 - playGame(foe, members, job.seed, keep) : playGame(members, foe, job.seed, keep)
-        await new Promise(resolve => setTimeout(resolve))
-        record(job, result, log)
+    let done = await playOn(workerUrl)
+    // Some embedded pages refuse a thread loaded by address: there it starts from a copy of the same file.
+    if (!done && mine === run && !played.size) {
+      next = 0
+      again.length = 0
+      try {
+        const copy = URL.createObjectURL(await (await fetch(workerUrl)).blob())
+        done = await playOn(copy)
+        URL.revokeObjectURL(copy)
       }
+      catch { /* the file cannot be read either */ }
     }
+    stop()
     if (mine !== run) return
+    if (!done) {
+      state.value = { ...empty(), blocked: true }
+      return
+    }
     state.value.running = false
     save(members, state.value)
   }

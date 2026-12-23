@@ -1,3 +1,5 @@
+import { Battle } from '@pkmn/sim'
+import type { ID } from '@pkmn/sim'
 import { describe, expect, it } from 'vitest'
 import { field } from './field'
 import { showdownReplay } from './replay'
@@ -105,6 +107,17 @@ describe('playGame', () => {
     expect(data).toContain('|player|p2|Tu||')
     expect(data.at(-1)).toBe(`|win|${result === 1 ? 'Avversario' : 'Tu'}`)
     expect(html).toContain('replay-embed.js')
+  })
+
+  it('rates the damage Aegislash deals and takes, whose plain name the calculator lacks', () => {
+    const set = (species: string, ability: string, moves: string[]) =>
+      ({ name: species, species, item: '', ability, nature: 'Hardy', moves, level: 50, gender: '', evs: {}, ivs: {} })
+    const battle = new Battle({ formatid: 'championsdoubles' as ID })
+    battle.setPlayer('p1', { name: 'a', team: [set('Aegislash', 'Stance Change', ['shadowball'])] as never })
+    battle.setPlayer('p2', { name: 'b', team: [set('Gengar', 'Cursed Body', ['shadowball'])] as never })
+    const [aegislash, gengar] = battle.sides.map(side => side.pokemon[0]!)
+    expect(sim.damage(battle, aegislash!, gengar!, 'shadowball')).toBeGreaterThan(0)
+    expect(sim.damage(battle, gengar!, aegislash!, 'shadowball')).toBeGreaterThan(0)
   })
 
   it('needs a move on every member', () => {

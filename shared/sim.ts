@@ -6,10 +6,10 @@ import { Battle, Dex } from '@pkmn/sim'
 import type { ID, ModData, PRNGSeed } from '@pkmn/sim'
 // @ts-expect-error the package ships these types but leaves them out of its export map
 import * as champions from '@pkmn/mods/champions'
-import { Field, Move, Pokemon, calculate } from '@smogon/calc'
-import { gen } from './dex'
+import { Field, Move, Pokemon, calculate, toID } from '@smogon/calc'
+import { calcSpecies, gen } from './dex'
 import type { Member } from './dex'
-import { FEATURES, noFeatures, vector } from './positions'
+import { FEATURES, noFeatures, outspeeds, statusFeature, vector } from './positions'
 import type { Features, Weights } from './positions'
 import weightsJson from './weights.json'
 import playbookJson from './playbook.json'
@@ -39,12 +39,19 @@ const toSet = (m: Member) => ({
   moves: m.moves, level: 50, gender: '', evs: m.sp, ivs: IVS,
 })
 
+/** Forms that only differ in looks (Vivillon, Alcremie...) are the base species to the calculator. */
+function calcName(species: Sim['species']): string {
+  const name = calcSpecies(species.name)
+  // Outside Champions a form may differ from its base in more than looks (regional forms).
+  return gen.species.get(toID(name)) || species.isNonstandard ? name : species.baseSpecies
+}
+
 /** Average damage of `move` as a fraction of the defender's full HP, from the current battle state. */
-function damage(battle: Battle, attacker: Sim, defender: Sim, move: string): number {
+export function damage(battle: Battle, attacker: Sim, defender: Sim, move: string): number {
   const mon = (p: Sim) => {
     // A Pokémon that can still Mega Evolve is rated as its Mega: that is how it will fight.
     const mega = p.canMegaEvo ? battle.dex.species.get(p.canMegaEvo) : null
-    return new Pokemon(gen, mega?.name ?? p.species.name, {
+    return new Pokemon(gen, calcName(mega ?? p.species), {
       level: 50, item: p.item ? p.getItem().name : undefined, ability: mega?.abilities[0] ?? p.getAbility().name,
       nature: p.set.nature, evs: p.set.evs, boosts: p.boosts, curHP: p.hp,
     })
@@ -228,7 +235,8 @@ function pickMove(battle: Battle, side: Side, me: Sim, req: ActiveRequest, plann
     // Nothing scored (only unused status moves, or a forced move): take the first move the simulator allows.
     const i = Math.max(0, req.moves.findIndex(m => !m.disabled))
     const target = SINGLE_TARGET.includes(req.moves[i]?.target ?? '') && foes[0] ? ` ${loc(foes[0])}` : ''
-    best.choice = `move ${i + 1}${target}`
+    // Locked into a move for the partner (an Encored Helping Hand): the simulator wants the partner's slot named even when it is empty.
+    best.choice = req.moves[i]?.target === 'adjacentAlly' ? `move ${i + 1} -${2 - side.active.indexOf(me)}` : `move ${i + 1}${target}`
   }
   if (best.target) planned.set(best.target, (planned.get(best.target) ?? 0) + best.dmg)
   return best.choice
@@ -302,7 +310,7 @@ function advance(battle: Battle, pick: (side: Side) => string, onRefused?: (side
 
 /**
  * What `s` has in this position: HP and Pokémon left, plus what does not show in HP yet: stat stages,
- * status conditions, Tailwind, screens and Trick Room. Without those a set-up move would always look
+ * status conditions, who moves first, Tailwind, screens and Trick Room. Without those a set-up move would always look
  * like a wasted turn.
  */
 function features(battle: Battle, s: Side): Features {
@@ -311,9 +319,11 @@ function features(battle: Battle, s: Side): Features {
   for (const p of alive(s.pokemon)) {
     f.alive++
     f.hp += p.hp / p.maxhp
-    if (p.status) f[p.status as 'brn']++
+    if (p.status) f[statusFeature(p.status, p.species.baseStats)]++
     // Stages only last while the Pokémon stays in, and matter most on the stat it attacks with.
     if (p.isActive) {
+      // The simulator's own order: stages, Tailwind, paralysis, abilities and items, negated under Trick Room.
+      for (const t of alive(s.foe.active)) f.first += outspeeds(p.getActionSpeed(), t.getActionSpeed())
       f.offence += Math.max(p.boosts.atk, p.boosts.spa)
       f.speed += p.boosts.spe
       f.bulk += p.boosts.def + p.boosts.spd

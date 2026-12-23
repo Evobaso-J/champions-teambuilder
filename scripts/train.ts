@@ -1,7 +1,7 @@
 // Learns the weights of a position from real games: a logistic regression on who won, over the
 // position at the start of every turn of the cached bo3 replays (pnpm replays).
 // Writes a candidate to .replays/weights.json; shared/weights.json is not touched.
-// Usage: pnpm train
+// Usage: pnpm train [--out=file.json]
 import { createHash } from 'node:crypto'
 import { writeFileSync } from 'node:fs'
 import { toID } from '@smogon/calc'
@@ -35,6 +35,41 @@ function fit(samples: Sample[]) {
   throw new Error('gradient descent did not converge')
 }
 
+/** Inverse of a symmetric positive definite matrix, by Gauss-Jordan elimination. */
+function invert(m: number[][]) {
+  const a = m.map((row, i) => [...row, ...row.map((_, j) => Number(i === j))])
+  for (let i = 0; i < a.length; i++) {
+    const pivot = a[i]![i]!
+    a[i] = a[i]!.map(v => v / pivot)
+    for (let r = 0; r < a.length; r++) {
+      const factor = a[r]![i]!
+      if (r !== i) a[r] = a[r]!.map((v, j) => v - factor * a[i]![j]!)
+    }
+  }
+  return a.map(row => row.slice(a.length))
+}
+
+/**
+ * Standard error of each fitted weight. Positions of one game share its winner, so the inverse Hessian
+ * is wrapped around the gradients summed per game (cluster-robust): alone it would be far too small.
+ */
+function standardErrors(w: number[], games: Sample[][]) {
+  const count = games.reduce((sum, g) => sum + g.length, 0)
+  const hessian = w.map((_, i) => w.map((_, j) => (i === j ? L2 : 0)))
+  const scores = games.map((samples) => {
+    const score = w.map(() => 0)
+    for (const { x, y } of samples) {
+      const p = sigmoid(dot(w, x))
+      for (let i = 0; i < w.length; i++) {
+        score[i]! += (p - y) * x[i]! / count
+        for (let j = 0; j < w.length; j++) hessian[i]![j]! += p * (1 - p) * x[i]! * x[j]! / count
+      }
+    }
+    return score
+  })
+  return invert(hessian).map(row => Math.sqrt(scores.reduce((sum, s) => sum + dot(row, s) ** 2, 0)))
+}
+
 const games = readReplays('gen9championsvgc2026regmdbo3').flatMap(({ players, log }) => {
   const game = readPositions(log)
   if (!game) return []
@@ -53,6 +88,7 @@ console.log(`train: ${games.filter(g => !g.test).length} games, ${train.length} 
 console.log(`test: ${games.filter(g => g.test).length} games, ${test.length} positions`)
 
 const { w, iterations } = fit(train)
+const errors = standardErrors(w, games.filter(g => !g.test).map(g => g.samples))
 console.log(`converged in ${iterations} iterations`)
 const hp = w[FEATURES.indexOf('hp')]!
 if (hp <= 0) throw new Error(`HP got a weight of ${hp}: no unit to rescale by`)
@@ -62,7 +98,7 @@ const learned = Object.fromEntries(FEATURES.map((name, i) =>
   [name, seen[i]! < ENOUGH ? handSet[name] : Math.round(w[i]! / hp * 1000) / 1000])) as Weights
 
 console.table(Object.fromEntries(FEATURES.map((name, i) =>
-  [name, { 'hand-set': handSet[name], 'learned': learned[name], 'positions': seen[i], 'note': seen[i]! < ENOUGH ? 'kept hand-set' : '' }])))
+  [name, { 'hand-set': handSet[name], 'learned': learned[name], '± se': seen[i]! < ENOUGH ? '' : Math.round(errors[i]! / hp * 1000) / 1000, 'positions': seen[i], 'note': seen[i]! < ENOUGH ? 'kept hand-set' : '' }])))
 
 // Both sets of weights are judged the same way: only their scale is fitted, on the training games.
 for (const [label, weights] of [['hand-set', handSet], ['learned', learned]] as const) {
@@ -78,5 +114,6 @@ for (const [label, weights] of [['hand-set', handSet], ['learned', learned]] as 
   console.log(`${label}: log loss ${loss.toFixed(4)}, accuracy ${(100 * right).toFixed(1)}%`)
 }
 
-writeFileSync(new URL('../.replays/weights.json', import.meta.url), JSON.stringify(learned, null, 2) + '\n')
-console.log('wrote .replays/weights.json')
+const out = process.argv.find(a => a.startsWith('--out='))?.slice('--out='.length)
+writeFileSync(out ?? new URL('../.replays/weights.json', import.meta.url), JSON.stringify(learned, null, 2) + '\n')
+console.log(`wrote ${out ?? '.replays/weights.json'}`)

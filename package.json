@@ -28,7 +28,8 @@
     "spreads": "jiti scripts/spreads.mjs",
     "validate": "jiti scripts/validate.ts",
     "train": "jiti scripts/train.ts",
-    "policy": "jiti scripts/policy.ts"
+    "policy": "jiti scripts/policy.ts",
+    "bring": "jiti scripts/bring.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.23.0",

@@ -17,6 +17,7 @@ pnpm spreads    # nature and stat points from Pikalytics for species outside the
 pnpm validate   # how well simulated win rates predict real results (--compare=a.json,b.json: two runs)
 pnpm train      # learn the position weights from those replays, into .replays/weights.json
 pnpm policy     # learn which move players pick in a position, into .replays/policy.json
+pnpm bring      # learn which four players bring and which two lead, into .replays/bring.json
 pnpm fidelity   # compare the bot's play with the playbook
 pnpm duel       # one way of planning against another, same teams
 pnpm baseline   # replay the top teams against each other, into shared/baseline.json (a minute)
@@ -85,6 +86,8 @@ whatever order the workers finish in.
   what each feature weighs. `pnpm policy --save` writes the model to `shared/policy.json`; the bot
   picks moves with it only when `settings.policy` says so (off by default): try it with
   `pnpm duel 20 none none --policy=best,off` or `pnpm validate --policy=best`.
+- `pnpm bring` learns from the cached games which four of six a player brings and which two lead, given both
+  team sheets, and reports on held-out games how often it guesses them. The bot does not use it yet.
 - `shared/baseline.json` holds each top team's win rate against the others with this bot.
 - The bot is not validated: on an earlier field of 20 ladder teams its win rates did not follow
   the teams' real results (rank correlation -0.16). The tab is marked experimental for that reason.

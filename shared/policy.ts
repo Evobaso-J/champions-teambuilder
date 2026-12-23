@@ -183,7 +183,7 @@ function calcMon(mon: Active, team: Team) {
 }
 
 /** Average damage of `move` as a fraction of the defender's full HP, as `damage()` in sim.ts rates it. */
-function damage(position: Position, attacker: [Active, Team], defender: [Active, Team], move: string): number {
+export function damage(position: Pick<Position, 'weather' | 'terrain'>, attacker: [Active, Team], defender: [Active, Team], move: string): number {
   try {
     const field = new Field({
       gameType: 'Doubles',
@@ -200,7 +200,7 @@ function damage(position: Position, attacker: [Active, Team], defender: [Active,
 }
 
 /** The Speed stat; NaN for a Pokémon the calculator does not know. */
-function speed(mon: Active, team: Team) {
+export function speed(mon: Active, team: Team) {
   try {
     return calcMon(mon, team).stats.spe
   }

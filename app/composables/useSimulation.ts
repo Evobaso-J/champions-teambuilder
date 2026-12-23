@@ -22,9 +22,40 @@ const empty = (): Simulation => ({ running: false, total: 0, games: 0, wins: 0, 
 let run = 0
 let pool: Worker[] = []
 
+const KEY = 'simulation-v1'
+
+/** The last finished simulation, if it was played with this very team against today's field. */
+function load(team: Member[]): Simulation {
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null')
+    if (saved?.team === JSON.stringify(team) && saved.state?.opponents?.length === field.length) {
+      for (const o of saved.state.opponents) o.replays = o.replays.map(markRaw)
+      return { ...saved.state, running: false }
+    }
+  }
+  catch { /* nothing usable saved: start empty */ }
+  return empty()
+}
+
+/** Keeps a finished simulation for the next visit, next to the team it belongs to. */
+function save(team: Member[], state: Simulation) {
+  const write = (kept: Simulation) => localStorage.setItem(KEY, JSON.stringify({ team: JSON.stringify(team), state: kept }))
+  try {
+    write(state)
+  }
+  catch {
+    // Replays are most of the size: when the browser's storage is full, the numbers alone are kept.
+    try {
+      write({ ...state, opponents: state.opponents.map(o => ({ ...o, replays: [] })) })
+    }
+    catch { /* storage unavailable: the result lasts for this visit only */ }
+  }
+}
+
 /** Simulated games of the current team against the field, played in this browser. */
 export function useSimulation() {
-  const state = useState<Simulation>('simulation', empty)
+  const team = useTeam()
+  const state = useState<Simulation>('simulation', () => load(team.value))
 
   function stop() {
     for (const worker of pool) worker.terminate()
@@ -35,13 +66,17 @@ export function useSimulation() {
     run++
     stop()
     state.value = empty()
+    try {
+      localStorage.removeItem(KEY)
+    }
+    catch { /* see save */ }
   }
 
-  async function start(team: Member[], total: number) {
+  async function start(total: number) {
     const mine = ++run
     stop()
     state.value = { ...empty(), running: true, total }
-    const members: Member[] = JSON.parse(JSON.stringify(team))
+    const members: Member[] = JSON.parse(JSON.stringify(team.value))
     // The whole schedule is drawn up front from a fixed seed: the same team always gets the same
     // games, whatever order the threads finish them in, so two runs can be compared.
     const random = mulberry32(1)
@@ -108,7 +143,9 @@ export function useSimulation() {
         record(job, result, log)
       }
     }
-    if (mine === run) state.value.running = false
+    if (mine !== run) return
+    state.value.running = false
+    save(members, state.value)
   }
 
   return { state, start, reset }

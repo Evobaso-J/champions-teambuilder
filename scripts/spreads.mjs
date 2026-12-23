@@ -3,15 +3,15 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { meta } from '../shared/dex'
 import { parseSpread, readSheet } from '../shared/sheets'
+import { BO3, PIKALYTICS_AI } from './regulation.mjs'
 import { readReplays } from './replays.mjs'
 
-const SITE = 'https://www.pikalytics.com/ai/pokedex/gen9championsvgc2026regmd'
 const file = new URL('../.replays/spreads.json', import.meta.url)
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 
 const covered = new Set(meta.pokemon.map(p => p.name))
 const needed = new Set()
-for (const { log } of readReplays('gen9championsvgc2026regmdbo3')) {
+for (const { log } of readReplays(BO3)) {
   for (const line of log.filter(l => l.startsWith('|showteam|'))) {
     for (const { species } of readSheet(line.split('|').slice(3).join('|')).team) {
       if (!covered.has(species)) needed.add(species)
@@ -27,7 +27,7 @@ let noNature = 0
 const leftOut = []
 for (const name of missing) {
   await sleep(300) // one request at a time, a few per second: this is someone else's server
-  const res = await fetch(`${SITE}/${encodeURIComponent(name)}`, { headers: { 'user-agent': 'champions-teambuilder data refresh' } })
+  const res = await fetch(`${PIKALYTICS_AI}/${encodeURIComponent(name)}`, { headers: { 'user-agent': 'champions-teambuilder data refresh' } })
   if (!res.ok && res.status !== 404) throw new Error(`${name}: HTTP ${res.status}`)
   const spread = res.ok ? parseSpread(await res.text()) : null
   if (!spread) {

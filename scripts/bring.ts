@@ -11,6 +11,7 @@ import type { History } from '../shared/series'
 import type { Spread } from '../shared/sheets'
 import { fit, heldOut, probabilities, standardErrors } from './fit'
 import type { Choice } from './fit'
+import { BO3 } from './regulation.mjs'
 import { readReplays } from './replays.mjs'
 
 type Row = ReturnType<typeof features>[number]
@@ -24,7 +25,7 @@ const SLOTS = [0, 1, 2, 3, 4, 5]
 const spreadsFile = new URL('../.replays/spreads.json', import.meta.url)
 const spreads: Record<string, Spread> = existsSync(spreadsFile) ? JSON.parse(readFileSync(spreadsFile, 'utf8')) : {}
 
-const replays = readReplays('gen9championsvgc2026regmdbo3')
+const replays = readReplays(BO3)
 const { placed, unplaced } = groupSeries(replays)
 // A game that could not be placed reads as a first game.
 const past = histories([...placed, ...unplaced.map(replay => ({ series: replay.id, number: 1, replay }))])

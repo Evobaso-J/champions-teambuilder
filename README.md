@@ -11,7 +11,7 @@ Built on Nuxt 4, Nuxt UI 4 and Tailwind 4. Analysis runs in the browser with `@s
 pnpm dev        # dev server
 pnpm test run   # tests
 pnpm meta       # refresh shared/meta.json and shared/teams.json from Pikalytics
-pnpm replays    # cache public Showdown replays in .replays/
+pnpm replays    # cache public Showdown replays in .replays/ (--bo3: best-of-three only)
 pnpm playbook   # refresh shared/playbook.json: players' habits from those replays
 pnpm spreads    # nature and stat points from Pikalytics for species outside the meta, for validate
 pnpm validate   # how well simulated win rates predict real results (--compare=a.json,b.json: two runs)
@@ -84,8 +84,9 @@ whatever order the workers finish in.
   `pnpm validate --weights=.replays/weights.json` before adopting it.
 - `pnpm policy` learns from the cached games which move a player picks given the position (partner,
   foes, HP, speed order, field) and reports, on held-out games, how often it guesses the pick and
-  what each feature weighs. `pnpm policy --save` writes the model to `shared/policy.json`; the bot
-  picks moves with it only when `settings.policy` says so (off by default): try it with
+  what each feature weighs. `pnpm policy --save` writes the weights to `shared/policy.json` and each
+  species' pick rates to `shared/habits.json`; the bot
+  picks moves with them only when `settings.policy` says so (off by default): try it with
   `pnpm duel 20 none none --policy=best,off` or `pnpm validate --policy=best`.
   `pnpm policy --series` also gives it what both sides did in the earlier games of the best-of-three
   and compares the two on held-out games (`.replays/policy-series.json`; the bot does not use it).
@@ -115,6 +116,15 @@ whatever order the workers finish in.
   `pnpm validate --compare=a.json,b.json` compares two runs on the same matchups, with a 95%
   interval on each difference; a difference whose interval holds 0 is not yet told from noise.
 - Run `pnpm baseline` after `pnpm meta` or after any change to the bot.
+
+## When the regulation changes
+
+1. Change `scripts/regulation.mjs`.
+2. Run `pnpm replays`, `pnpm meta`, `pnpm spreads`, `pnpm playbook` and `pnpm learnsets`.
+3. Once it has enough games, run `pnpm policy --pair --save`. Run `pnpm bring`.
+
+The general weights in `shared/policy.json` carry over: they stay as the starting model until that
+refit, which also rebuilds `shared/habits.json`.
 
 ## AI advice
 

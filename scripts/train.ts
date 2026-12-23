@@ -7,6 +7,7 @@ import { FEATURES, readPositions, vector } from '../shared/positions'
 import type { Weights } from '../shared/positions'
 import handSet from '../shared/weights.json'
 import { dot, heldOut, invert } from './fit'
+import { BO3 } from './regulation.mjs'
 import { readReplays } from './replays.mjs'
 
 interface Sample { x: number[], y: number }
@@ -54,7 +55,7 @@ function standardErrors(w: number[], games: Sample[][]) {
   return invert(hessian).map(row => Math.sqrt(scores.reduce((sum, s) => sum + dot(row, s) ** 2, 0)))
 }
 
-const games = readReplays('gen9championsvgc2026regmdbo3').flatMap(({ players, log }) => {
+const games = readReplays(BO3).flatMap(({ players, log }) => {
   const game = readPositions(log)
   if (!game) return []
   const test = heldOut(players)

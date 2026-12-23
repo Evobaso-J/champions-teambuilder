@@ -5,5 +5,7 @@
   "assets": { "directory": ".output/public", "binding": "ASSETS" },
   "compatibility_date": "2026-02-21",
   "compatibility_flags": ["nodejs_compat"],
-  "observability": { "enabled": true }
+  "observability": { "enabled": true },
+  // Workers Builds makes a preview for every branch with `wrangler preview`, which needs this block.
+  "previews": {}
 }

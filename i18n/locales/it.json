@@ -1,7 +1,6 @@
 {
   "title": "Champions Team Builder",
-  "subtitle": "Controlla il tuo team contro il meta attuale delle Doubles.",
-  "meta": "dati aggiornati al {updated}, fonte",
+  "meta": "dati del {updated},",
   "team": {
     "heading": "Il tuo team",
     "empty": "Nessun Pokémon. Aggiungine uno, importa un team o carica l'esempio.",

@@ -21,38 +21,44 @@ const ICONS: Record<Screen, string> = {
   roles: 'i-lucide-list-checks',
   speed: 'i-lucide-zap',
 }
+const { baseURL } = useRuntimeConfig().app
 </script>
 
 <template>
   <UApp>
     <!-- The bottom bar is fixed: the padding keeps the end of the page clear of it. -->
     <div class="mx-auto max-w-2xl px-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-3">
-      <header class="border-b border-default pb-2.5">
-        <div class="flex items-start justify-between gap-3">
-          <h1 class="text-xl font-bold tracking-tight">
+      <header class="flex items-center gap-3 border-b border-default pb-3">
+        <img
+          :src="`${baseURL}icon-192.png`"
+          alt=""
+          width="48"
+          height="48"
+          class="size-12 shrink-0"
+        >
+        <div class="min-w-0 flex-1">
+          <h1 class="truncate text-[17px] font-bold leading-6 tracking-tight sm:text-xl">
             {{ t('title') }}
           </h1>
-          <UButton
-            v-if="team.length"
-            color="primary"
-            variant="subtle"
-            icon="i-lucide-sparkles"
-            class="min-h-11 shrink-0"
-            @click="go('team', 'advice')"
-          >
-            {{ t('nav.advice') }}
-          </UButton>
+          <p class="text-xs leading-[18px] text-muted">
+            {{ meta.format.replace('Pokémon Champions ', '') }} · {{ t('meta', { updated: new Date(meta.updated).toLocaleDateString('it', { day: 'numeric', month: 'short' }) }) }}
+            <a
+              :href="meta.url"
+              class="-my-3.5 inline-block py-3.5 text-primary underline"
+            >{{ meta.source }}</a>
+          </p>
         </div>
-        <p class="text-sm text-toned">
-          {{ t('subtitle') }}
-        </p>
-        <p class="mt-0.5 text-xs text-muted">
-          {{ meta.format }} · {{ t('meta', { updated: meta.updated }) }}
-          <a
-            :href="meta.url"
-            class="-my-3.5 inline-block py-3.5 text-primary underline"
-          >{{ meta.source }}</a>
-        </p>
+        <UButton
+          v-if="team.length"
+          color="primary"
+          variant="subtle"
+          icon="i-lucide-sparkles"
+          class="size-11 shrink-0 justify-center sm:w-auto"
+          :aria-label="t('nav.advice')"
+          @click="go('team', 'advice')"
+        >
+          <span class="hidden sm:inline">{{ t('nav.advice') }}</span>
+        </UButton>
       </header>
 
       <main class="pt-3.5">

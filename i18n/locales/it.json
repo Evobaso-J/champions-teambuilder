@@ -178,7 +178,7 @@
     "legendTarget": "Obiettivo {target}%: media dei top 10 ({average}%) meno 3 punti",
     "running": "Simulazione in corso: {games} partite su {total}.",
     "score": "{wins} su {games}",
-    "opponent": "Team {rank} ({record})",
+    "opponent": "{title}: vinte {won}, perse {lost}. Apri le partite.",
     "back": "Tutti i team",
     "ahead": "in vantaggio",
     "behind": "in svantaggio",
@@ -186,7 +186,8 @@
     "noReplays": "Nessuna partita salvata contro questo team.",
     "opponentTied": "{title}: vinte {won}, pari {tied}, perse {lost}. Apri le partite.",
     "tied": "pari",
-    "threads": "In background su {n} processo: puoi continuare a usare la pagina. | In background su {n} processi: puoi continuare a usare la pagina."
+    "threads": "In background su {n} processo: puoi continuare a usare la pagina. | In background su {n} processi: puoi continuare a usare la pagina.",
+    "against": "Partite contro"
   },
   "replay": {
     "turn": "Turno {what}",
@@ -288,9 +289,9 @@
       "detail": "{names}. Il tuo più veloce è {name}, {speed}."
     },
     "winrate": {
-      "title": "Vinte {won}, perse {lost} su {games} contro {title}",
+      "title": "Vinte {won}, perse {lost} su {games} contro un team dei top 10",
       "detail": "{names}. Solo 1 partita: campione piccolo. | {names}. Solo {n} partite: campione piccolo.",
-      "titleTied": "Vinte {won}, pari {tied}, perse {lost} su {games} contro {title}"
+      "titleTied": "Vinte {won}, pari {tied}, perse {lost} su {games} contro un team dei top 10"
     }
   }
 }

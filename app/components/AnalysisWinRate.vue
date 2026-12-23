@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { battleForme } from '~~/shared/dex'
 import playbook from '~~/shared/playbook.json'
 import { field, margin, tally } from '~~/shared/field'
 import { readReplay, showdownReplay } from '~~/shared/replay'
@@ -26,7 +27,7 @@ const reading = computed(() =>
 const caveat = ref(false)
 
 const rows = computed(() => field
-  .map((o, index) => ({ index, names: o.members.map(m => m.species).join(' · '), title: t('winrate.opponent', { rank: o.rank, record: o.record }), ...state.value.opponents[index]! }))
+  .map((o, index) => ({ index, names: o.members.map(m => m.species).join(', '), ...state.value.opponents[index]! }))
   .filter(r => r.games > 0)
   .sort((a, b) => a.wins / a.games - b.wins / b.games))
 type Result = { games: number, wins: number, ties?: number }
@@ -92,7 +93,7 @@ async function exportReplay() {
   const page = replayUrl()
   if (!page) return
   const { data, url } = page
-  const filename = `replay-${opp.value!.title.replace(/[^\w]+/g, '-').replace(/^-|-$/g, '')}-${game.value + 1}.html`
+  const filename = `replay-${opp.value!.names.replace(/[^\w]+/g, '-').replace(/^-|-$/g, '')}-${game.value + 1}.html`
   try {
     // Inside a Claude artifact a page cannot start a download itself: the host saves the file.
     const downloads = await (window as Host).claude?.use?.('downloads')
@@ -153,12 +154,23 @@ watch(() => state.value.games, (games) => {
     <div>
       <div class="flex items-baseline justify-between gap-2">
         <h2 class="font-semibold">
-          {{ opp.title }}
+          {{ t('winrate.against') }}
         </h2>
         <span
           class="whitespace-nowrap font-semibold tabular-nums"
           :class="TONE[standing(opp)].text"
         >{{ score(opp) }} · {{ t(`winrate.${standing(opp)}`) }}</span>
+      </div>
+      <div
+        aria-hidden="true"
+        class="mt-1 flex gap-1"
+      >
+        <PokemonSprite
+          v-for="m in field[opp.index]!.members"
+          :key="m.species"
+          :species="battleForme(m.species, m.item)"
+          class="size-10"
+        />
       </div>
       <p class="mt-0.5 text-xs leading-[18px] text-toned">
         {{ opp.names }}
@@ -370,7 +382,7 @@ watch(() => state.value.games, (games) => {
       <h3 class="pt-1 font-semibold">
         {{ t('winrate.matchups') }}
       </h3>
-      <ul class="grid grid-cols-5 gap-1.5">
+      <ul class="grid gap-1.5 sm:grid-cols-2">
         <li
           v-for="row in rows"
           :key="row.index"
@@ -378,14 +390,24 @@ watch(() => state.value.games, (games) => {
         >
           <button
             type="button"
-            class="flex min-h-[76px] min-w-0 flex-1 flex-col items-center justify-between gap-1.5 rounded-lg border px-0.5 py-2 text-xs font-semibold leading-[14px]"
+            class="flex min-w-0 flex-1 flex-col gap-1.5 rounded-lg border px-2.5 py-2 text-xs font-semibold leading-[14px]"
             :class="TONE[standing(row)].box"
-            :aria-label="t(tally(row).tied ? 'winrate.opponentTied' : 'winrate.opponent', { title: row.title, ...tally(row) })"
+            :aria-label="t(tally(row).tied ? 'winrate.opponentTied' : 'winrate.opponent', { title: row.names, ...tally(row) })"
             :data-opponent="row.index"
             @click="show(row.index)"
           >
-            <span>{{ field[row.index]!.rank }}.</span>
-            <span class="flex flex-wrap justify-center gap-0.5">
+            <span class="flex w-full items-center justify-between gap-2">
+              <span class="flex min-w-0">
+                <PokemonSprite
+                  v-for="m in field[row.index]!.members"
+                  :key="m.species"
+                  :species="battleForme(m.species, m.item)"
+                  class="size-9"
+                />
+              </span>
+              <span class="whitespace-nowrap text-sm tabular-nums">{{ score(row) }}</span>
+            </span>
+            <span class="flex flex-wrap gap-0.5">
               <span
                 v-for="(result, i) in blocks(row)"
                 :key="i"
@@ -393,7 +415,6 @@ watch(() => state.value.games, (games) => {
                 :class="`game-${result}`"
               />
             </span>
-            <span class="tabular-nums">{{ score(row) }}</span>
           </button>
         </li>
       </ul>

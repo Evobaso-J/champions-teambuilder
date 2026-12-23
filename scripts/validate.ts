@@ -3,13 +3,13 @@
 // Usage: pnpm validate [matchups=300] [gamesPerMatchup=10] [plan=all] [--workers=N] [--weights=file.json]
 // `pnpm validate --compare=a.json,b.json` plays nothing: it compares two earlier runs on the same matchups.
 import { fork } from 'node:child_process'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
 import { basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Member } from '../shared/dex'
 import { auc, bootstrap, compare, readSheet, score } from '../shared/sheets'
-import type { Row } from '../shared/sheets'
+import type { Row, Spread } from '../shared/sheets'
 import { playGame, playable, refused, settings } from '../shared/sim'
 import { readReplays } from './replays.mjs'
 
@@ -79,14 +79,20 @@ async function main() {
     .sort((x, y) => (x.id < y.id ? -1 : 1))
     .slice(0, matchups)
 
+  // Written by `pnpm spreads`.
+  const spreadsFile = new URL('../.replays/spreads.json', import.meta.url)
+  const spreads: Record<string, Spread> = existsSync(spreadsFile) ? JSON.parse(readFileSync(spreadsFile, 'utf8')) : {}
+
   const jobs: Job[] = []
-  let fallbacks = 0
+  let roleNatures = 0
+  let roleSpreads = 0
   let members = 0
   for (const { id, log, winner, sheets } of eligible) {
     const seat = ['p1', 'p2'].findIndex(p => log.some(l => l.startsWith(`|player|${p}|${winner}|`)))
-    const [a, b] = sheets.map(readSheet)
+    const [a, b] = sheets.map(sheet => readSheet(sheet, spreads))
     if (seat < 0 || !playable(a!.team) || !playable(b!.team)) continue
-    fallbacks += a!.fallbacks + b!.fallbacks
+    roleNatures += a!.roleNatures + b!.roleNatures
+    roleSpreads += a!.roleSpreads + b!.roleSpreads
     members += a!.team.length + b!.team.length
     jobs.push({ index: jobs.length, id, real: seat === 0 ? 1 : 0, a: a!.team, b: b!.team, games, plan })
   }
@@ -123,7 +129,8 @@ async function main() {
   const { accuracy, brier } = score(rows)
   const [interval] = bootstrap(rows, sample => [auc(sample)])
   console.log(`${n} matchups used, ${eligible.length - n} skipped, ${games} games each, plan "${plan}"`)
-  console.log(`members on fallback spreads: ${fallbacks} of ${members}`)
+  console.log(`members with nature and stat points from Pikalytics: ${members - roleNatures - roleSpreads} of ${members}`)
+  console.log(`members with stat points from Pikalytics, nature by role: ${roleNatures}; both by role: ${roleSpreads}`)
   console.log(`real p1 win share: ${percent(rows.reduce((sum, r) => sum + r.real, 0) / n)}`)
   console.log(`AUC: ${auc(rows).toFixed(3)} (95% ${interval![0].toFixed(3)} to ${interval![1].toFixed(3)})`)
   console.log(`accuracy: ${percent(accuracy)} (± ${(196 * Math.sqrt(accuracy * (1 - accuracy) / n)).toFixed(1)})`)

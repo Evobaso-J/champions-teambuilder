@@ -25,6 +25,7 @@
     "fidelity": "jiti scripts/fidelity.ts",
     "duel": "jiti scripts/duel.ts",
     "replays": "node scripts/replays.mjs",
+    "spreads": "jiti scripts/spreads.mjs",
     "validate": "jiti scripts/validate.ts",
     "train": "jiti scripts/train.ts"
   },

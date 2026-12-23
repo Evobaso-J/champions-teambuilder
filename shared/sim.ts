@@ -235,7 +235,8 @@ function pickMove(battle: Battle, side: Side, me: Sim, req: ActiveRequest, plann
     // Nothing scored (only unused status moves, or a forced move): take the first move the simulator allows.
     const i = Math.max(0, req.moves.findIndex(m => !m.disabled))
     const target = SINGLE_TARGET.includes(req.moves[i]?.target ?? '') && foes[0] ? ` ${loc(foes[0])}` : ''
-    best.choice = `move ${i + 1}${target}`
+    // Locked into a move for the partner (an Encored Helping Hand): the simulator wants the partner's slot named even when it is empty.
+    best.choice = req.moves[i]?.target === 'adjacentAlly' ? `move ${i + 1} -${2 - side.active.indexOf(me)}` : `move ${i + 1}${target}`
   }
   if (best.target) planned.set(best.target, (planned.get(best.target) ?? 0) + best.dmg)
   return best.choice

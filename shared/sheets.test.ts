@@ -1,14 +1,54 @@
 import { describe, expect, it } from 'vitest'
 import { SP_TOTAL, emptySp, meta } from './dex'
-import { auc, compare, defaultSpread, readSheet } from './sheets'
+import { auc, compare, defaultSpread, parseSpread, readSheet, roleNature } from './sheets'
 
 describe('readSheet', () => {
-  it('reads packed names, with the ladder\'s nature and stat points when known', () => {
-    const { team, fallbacks } = readSheet('Rillaboom||AssaultVest|GrassySurge|GrassyGlide,FakeOut|||M|||50|]Sparky|Pikachu|LightBall|Static|Protect|||F|||50|')
-    const usual = meta.pokemon.find(p => p.name === 'Rillaboom')!
+  const usual = meta.pokemon.find(p => p.name === 'Rillaboom')!
+  const packed = 'Rillaboom||AssaultVest|GrassySurge|GrassyGlide,FakeOut|||M|||50|]Sparky|Pikachu|LightBall|Static|Protect|||F|||50|'
+
+  it('reads packed names, with the ladder\'s nature and stat points from the meta', () => {
+    const { team } = readSheet(packed, { Rillaboom: { nature: 'Bold', sp: emptySp() } })
     expect(team[0]).toEqual({ species: 'Rillaboom', item: 'Assault Vest', ability: 'Grassy Surge', moves: ['Grassy Glide', 'Fake Out'], nature: usual.nature, sp: usual.spread })
-    expect(team[1]).toMatchObject({ species: 'Pikachu', item: 'Light Ball', nature: 'Jolly' })
-    expect(fallbacks).toBe(1)
+  })
+
+  it('takes a species outside the meta from the spreads record', () => {
+    const spread = { nature: 'Jolly', sp: { ...emptySp(), atk: 32, spe: 32, hp: 2 } }
+    const { team, roleNatures, roleSpreads } = readSheet(packed, { Pikachu: spread })
+    expect(team[1]).toMatchObject({ species: 'Pikachu', item: 'Light Ball', ...spread })
+    expect({ roleNatures, roleSpreads }).toEqual({ roleNatures: 0, roleSpreads: 0 })
+  })
+
+  it('picks the nature by role when Pikalytics gives only the stat points', () => {
+    const sp = { ...emptySp(), atk: 32, spe: 32, hp: 2 }
+    const { team, roleNatures, roleSpreads } = readSheet(packed, { Pikachu: { nature: '', sp } })
+    expect(team[1]).toMatchObject({ nature: 'Jolly', sp })
+    expect({ roleNatures, roleSpreads }).toEqual({ roleNatures: 1, roleSpreads: 0 })
+  })
+
+  it('gives a species Pikalytics says nothing about a nature and stat points by role', () => {
+    const { team, roleNatures, roleSpreads } = readSheet(packed)
+    expect(team[1]).toMatchObject(defaultSpread('Pikachu', ['Protect']))
+    expect({ roleNatures, roleSpreads }).toEqual({ roleNatures: 0, roleSpreads: 1 })
+  })
+})
+
+describe('roleNature', () => {
+  const nature = (species: string, moves: string[], points: Partial<ReturnType<typeof emptySp>>) =>
+    roleNature(species, moves, { ...emptySp(), ...points })
+
+  it('raises the most invested stat and lowers the unused attack', () => {
+    expect(nature('Torkoal', ['Heat Wave'], { hp: 32, def: 32, spa: 2 })).toBe('Bold')
+    // Speed wins a tie with the attack, the attack wins one with a defence.
+    expect(nature('Pikachu', ['Fake Out'], { atk: 32, spe: 32 })).toBe('Jolly')
+    expect(nature('Pikachu', ['Fake Out'], { atk: 32, def: 32 })).toBe('Adamant')
+  })
+
+  it('takes the lower base attack when the moves do not say', () => {
+    expect(nature('Gengar', ['Protect'], { def: 32 })).toBe('Bold')
+  })
+
+  it('does not lower the stat it raises', () => {
+    expect(nature('Pikachu', ['Fake Out'], { spa: 32 })).toBe('Modest')
   })
 })
 
@@ -18,6 +58,23 @@ describe('defaultSpread', () => {
     expect(defaultSpread('Pikachu', ['Fake Out', 'Protect'])).toEqual({ nature: 'Jolly', sp: { ...emptySp(), atk: 32, spe: 32, hp: 2 } })
     expect(defaultSpread('Torkoal', ['Heat Wave', 'Protect'])).toEqual({ nature: 'Modest', sp: { ...emptySp(), spa: 32, hp: 32, def: 2 } })
     expect(Object.values(defaultSpread('Aegislash', ['Shadow Ball']).sp).reduce((a, b) => a + b)).toBe(SP_TOTAL)
+  })
+})
+
+describe('parseSpread', () => {
+  it('reads the ladder line, preferred over the FAQ one', () => {
+    const page = '**Top on ladder**: Adamant nature (86.3%), 32 HP / 32 Atk / 2 SpD SP spread (18.0%)\n'
+      + 'features a **** nature with an EV spread of `2/32/0/0/0/32`.'
+    expect(parseSpread(page)).toEqual({ nature: 'Adamant', sp: { ...emptySp(), hp: 32, atk: 32, spd: 2 }, ladder: true })
+  })
+
+  it('reads the FAQ line, whose nature can be empty', () => {
+    const page = 'The top build for Pikachu features a **** nature with an EV spread of `2/32/0/0/0/32`. This configuration accounts for 18.4% of competitive builds.'
+    expect(parseSpread(page)).toEqual({ nature: '', sp: { ...emptySp(), hp: 2, atk: 32, spe: 32 }, ladder: false })
+  })
+
+  it('gives nothing for a page with neither', () => {
+    expect(parseSpread('# Pikachu')).toBeNull()
   })
 })
 

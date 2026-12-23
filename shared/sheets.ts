@@ -1,23 +1,55 @@
 // Reads the team sheets of real replays into teams the simulator can play, and scores predictions.
 import { toID } from '@smogon/calc'
-import { SP_MAX, SP_TOTAL, battleForme, calcSpecies, emptySp, gen, meta } from './dex'
+import { SP_MAX, SP_TOTAL, STATS, battleForme, calcSpecies, emptySp, gen, meta } from './dex'
 import type { Member } from './dex'
 
+export type Spread = Pick<Member, 'nature' | 'sp'>
+
 /**
- * The team of a `|showteam|` line. Sheets hide nature and stat points: those are the ladder's most
- * common ones for the species, or a default for its role, counted in `fallbacks`.
+ * Nature and stat points on a Pikalytics page for AI agents: the ladder's most common, else the top
+ * build of the FAQ. `nature` is empty when the page gives none; null when it has neither line.
  */
-export function readSheet(packed: string): { team: Member[], fallbacks: number } {
-  let fallbacks = 0
+export function parseSpread(markdown: string): Spread & { ladder: boolean } | null {
+  // "**Top on ladder**: Adamant nature (71.6%), 2 HP / 32 Atk / 32 Spe SP spread (37.5%)"
+  const ladder = /\*\*Top on ladder\*\*: (\w+) nature \([\d.]+%\), (.+?) SP spread/.exec(markdown)
+  // "features a **** nature with an EV spread of `2/32/0/0/0/32`": stat points, in the order of STATS.
+  const faq = /features a \*\*(\w*)\*\* nature with an EV spread of `(\d+(?:\/\d+){5})`/.exec(markdown)
+  const found = ladder ?? faq
+  if (!found) return null
+  const values = ladder
+    ? ['HP', 'Atk', 'Def', 'SpA', 'SpD', 'Spe'].map(label => Number(new RegExp(`(\\d+) ${label}\\b`).exec(found[2]!)?.[1] ?? 0))
+    : found[2]!.split('/').map(Number)
+  const sp = emptySp()
+  STATS.forEach((stat, i) => sp[stat] = values[i]!)
+  const total = values.reduce((sum, v) => sum + v, 0)
+  // Nothing, or more than the game allows, is not a spread to play.
+  return total > 0 && total <= SP_TOTAL ? { nature: found[1]!, sp, ladder: !!ladder } : null
+}
+
+/**
+ * The team of a `|showteam|` line. Sheets hide nature and stat points: those are Pikalytics', from
+ * shared/meta.json or else from `spreads`. What Pikalytics does not say is chosen by role:
+ * `roleNatures` counts the members given only a nature, `roleSpreads` those given both.
+ */
+export function readSheet(packed: string, spreads: Record<string, Spread> = {}): { team: Member[], roleNatures: number, roleSpreads: number } {
+  let roleNatures = 0
+  let roleSpreads = 0
   const team = packed.split(']').map((mon): Member => {
     const [nick = '', name = '', item = '', ability = '', moves = ''] = mon.split('|')
     // A name the calculator does not know (a cosmetic forme) is kept: the simulator may know it.
     const species: string = gen.species.get(toID(name || nick))?.name ?? (name || nick)
     const usual = meta.pokemon.find(p => p.name === species)
-    if (!usual) fallbacks++
     const itemName: string = gen.items.get(toID(item))?.name ?? item
     const moveNames: string[] = moves.split(',').filter(Boolean).map(m => gen.moves.get(toID(m))?.name ?? m)
-    const spread = usual ? { nature: usual.nature, sp: usual.spread } : defaultSpread(battleForme(species, itemName), moveNames)
+    let spread: Spread | undefined = usual ? { nature: usual.nature, sp: usual.spread } : spreads[species]
+    if (!spread) {
+      roleSpreads++
+      spread = defaultSpread(battleForme(species, itemName), moveNames)
+    }
+    else if (!spread.nature) {
+      roleNatures++
+      spread = { nature: roleNature(battleForme(species, itemName), moveNames, spread.sp), sp: spread.sp }
+    }
     return {
       species,
       item: itemName,
@@ -27,20 +59,41 @@ export function readSheet(packed: string): { team: Member[], fallbacks: number }
       sp: spread.sp,
     }
   })
-  return { team, fallbacks }
+  return { team, roleNatures, roleSpreads }
+}
+
+const baseStats = (species: string) => gen.species.get(toID(calcSpecies(species)))?.baseStats
+
+/** The stat the damaging moves use; the higher base one when they do not say. */
+function attackStat(species: string, moves: string[]): 'atk' | 'spa' {
+  const base = baseStats(species)
+  const count = (category: string) => moves.filter(m => gen.moves.get(toID(m))?.category === category).length
+  const lean = count('Physical') - count('Special') || (base?.atk ?? 0) - (base?.spa ?? 0)
+  return lean >= 0 ? 'atk' : 'spa'
 }
 
 /**
- * A plausible nature and stat points for a Pokémon the ladder says nothing about: all into the stat
+ * A nature for known stat points: raises the stat that got the most of them, lowers the attack the
+ * Pokémon does not use.
+ */
+export function roleNature(species: string, moves: string[], sp: Member['sp']): string {
+  const used = attackStat(species, moves)
+  const unused = used === 'atk' ? 'spa' : 'atk'
+  // The order settles ties: the sort is stable.
+  const [raised] = (['spe', used, 'def', 'spd', unused] as const).toSorted((a, b) => sp[b] - sp[a])
+  // A spread built on the attack the moves do not use keeps it, and gives up the other one.
+  const lowered = raised === unused ? used : unused
+  return [...gen.natures].find(n => n.plus === raised && n.minus === lowered)!.name
+}
+
+/**
+ * A plausible nature and stat points for a Pokémon Pikalytics says nothing about: all into the stat
  * its damaging moves use, then into Speed when it is fast to begin with, HP otherwise.
  */
 // shortcut: move category only (not Body Press or Foul Play) and one Speed cut-off; fit real spreads if validation asks for more.
-export function defaultSpread(species: string, moves: string[]): Pick<Member, 'nature' | 'sp'> {
-  const base = gen.species.get(toID(calcSpecies(species)))?.baseStats
-  const count = (category: string) => moves.filter(m => gen.moves.get(toID(m))?.category === category).length
-  const lean = count('Physical') - count('Special') || (base?.atk ?? 0) - (base?.spa ?? 0)
-  const attack = lean >= 0 ? 'atk' : 'spa'
-  const fast = (base?.spe ?? 0) >= 80
+export function defaultSpread(species: string, moves: string[]): Spread {
+  const attack = attackStat(species, moves)
+  const fast = (baseStats(species)?.spe ?? 0) >= 80
   const sp = { ...emptySp(), [attack]: SP_MAX, [fast ? 'spe' : 'hp']: SP_MAX }
   sp[fast ? 'hp' : 'def'] = SP_TOTAL - 2 * SP_MAX
   const nature = attack === 'atk' ? (fast ? 'Jolly' : 'Adamant') : (fast ? 'Timid' : 'Modest')

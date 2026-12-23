@@ -9,6 +9,9 @@ import * as champions from '@pkmn/mods/champions'
 import { Field, Move, Pokemon, calculate } from '@smogon/calc'
 import { gen } from './dex'
 import type { Member } from './dex'
+import { FEATURES, noFeatures, vector } from './positions'
+import type { Features, Weights } from './positions'
+import weightsJson from './weights.json'
 import playbookJson from './playbook.json'
 
 Dex.mod('champions' as ID, champions as unknown as ModData)
@@ -84,6 +87,8 @@ export const settings = {
   plan: { p1: 'all', p2: 'all' } as Record<'p1' | 'p2', 'none' | 'few' | 'all'>,
   depth: 2,
   tries: 3,
+  /** What each term of `standing()` is worth, in HP bars. */
+  weights: weightsJson as Weights,
 }
 
 const habits = (p: Sim) => (settings.playbook ? playbook.species[p.set.species] : undefined)
@@ -295,30 +300,36 @@ function advance(battle: Battle, pick: (side: Side) => string, onRefused?: (side
   if (battle.allChoicesDone()) battle.commitChoices()
 }
 
-/** What a status condition costs its holder, in the same unit as HP (1 = a full bar). */
-const STATUS_COST: Record<string, number> = { brn: 0.15, par: 0.2, slp: 0.3, frz: 0.3, psn: 0.1, tox: 0.15 }
-
 /**
- * How good the position is for `side`: the result when the game is over, otherwise HP and Pokémon
- * left on each side, plus what does not show in HP yet: stat stages, status conditions, Tailwind,
- * screens and Trick Room. Without those a set-up move would always look like a wasted turn.
+ * What `s` has in this position: HP and Pokémon left, plus what does not show in HP yet: stat stages,
+ * status conditions, Tailwind, screens and Trick Room. Without those a set-up move would always look
+ * like a wasted turn.
  */
+function features(battle: Battle, s: Side): Features {
+  const speed = (s: Side) => alive(s.pokemon).reduce((sum, p) => sum + p.storedStats.spe, 0) / Math.max(1, alive(s.pokemon).length)
+  const f = noFeatures()
+  for (const p of alive(s.pokemon)) {
+    f.alive++
+    f.hp += p.hp / p.maxhp
+    if (p.status) f[p.status as 'brn']++
+    // Stages only last while the Pokémon stays in, and matter most on the stat it attacks with.
+    if (p.isActive) {
+      f.offence += Math.max(p.boosts.atk, p.boosts.spa)
+      f.speed += p.boosts.spe
+      f.bulk += p.boosts.def + p.boosts.spd
+    }
+  }
+  if (s.sideConditions.tailwind) f.tailwind = 1
+  f.screen = ['reflect', 'lightscreen', 'auroraveil'].filter(screen => s.sideConditions[screen]).length
+  // Trick Room helps the slower team.
+  if (battle.field.pseudoWeather.trickroom && speed(s) < speed(s.foe)) f.trickRoom = 1
+  return f
+}
+
+/** How good the position is for `side`, in HP bars: the result when the game is over, otherwise its features against the foe's. */
 function standing(battle: Battle, side: Side): number {
   if (battle.ended) return battle.winner === side.name ? 10 : battle.winner ? -10 : 0
-  const speed = (s: Side) => alive(s.pokemon).reduce((sum, p) => sum + p.storedStats.spe, 0) / Math.max(1, alive(s.pokemon).length)
-  const value = (s: Side) => {
-    let total = 0
-    for (const p of alive(s.pokemon)) {
-      total += 0.5 + p.hp / p.maxhp - (STATUS_COST[p.status] ?? 0)
-      // Stages only last while the Pokémon stays in, and matter most on the stat it attacks with.
-      if (p.isActive) total += 0.08 * (Math.max(p.boosts.atk, p.boosts.spa) + p.boosts.spe + (p.boosts.def + p.boosts.spd) / 2)
-    }
-    if (s.sideConditions.tailwind) total += 0.25
-    for (const screen of ['reflect', 'lightscreen', 'auroraveil']) if (s.sideConditions[screen]) total += 0.15
-    // Trick Room helps the slower team.
-    if (battle.field.pseudoWeather.trickroom && speed(s) < speed(s.foe)) total += 0.25
-    return total
-  }
+  const value = (s: Side) => vector(features(battle, s)).reduce((sum, n, i) => sum + n * settings.weights[FEATURES[i]!], 0)
   return value(side) - value(side.foe)
 }
 

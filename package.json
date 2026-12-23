@@ -23,7 +23,10 @@
     "sprites": "node scripts/sprites.mjs && python3 scripts/sprite-sheet.py",
     "playbook": "node scripts/playbook.mjs",
     "fidelity": "jiti scripts/fidelity.ts",
-    "duel": "jiti scripts/duel.ts"
+    "duel": "jiti scripts/duel.ts",
+    "replays": "node scripts/replays.mjs",
+    "validate": "jiti scripts/validate.ts",
+    "train": "jiti scripts/train.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.23.0",
@@ -51,6 +54,7 @@
     "eslint": "^10.9.0",
     "happy-dom": "^20.11.6",
     "husky": "^9.1.7",
+    "jiti": "^2.7.0",
     "playwright-core": "^1.62.1",
     "typescript": "^6.0.3",
     "vitest": "^4.1.11",

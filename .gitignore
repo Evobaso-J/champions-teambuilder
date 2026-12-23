@@ -32,3 +32,7 @@ logs
 
 # Downloaded sprites, joined into public/sprites.webp
 .sprites
+
+# Replay cache of scripts/replays.mjs, and Wrangler's local state
+.replays
+.wrangler

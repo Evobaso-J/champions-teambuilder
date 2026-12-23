@@ -2,14 +2,23 @@
 // and the other on plan B, alternating seats. Above 50% means A wins more with the same team.
 // With --policy=<A>,<B> the sides differ in who picks the moves instead (off, sample or best), both on plan A.
 // With --guide=<A>,<B> they differ in how the planner uses the model (off, candidates, opponent, on or random), both on plan A.
-// Usage: pnpm duel [gamesPerTeam=20] [planA=all] [planB=none] [tries] [--policy=best,off] [--guide=on,off]   (plans: none, few or all)
+// Usage: pnpm duel [gamesPerTeam=20] [planA=all] [planB=none] [tries] [--policy=best,off] [--guide=on,off] [--workers=N]   (plans: none, few or all)
+import { availableParallelism } from 'node:os'
+import { fileURLToPath } from 'node:url'
 import { field } from '../shared/field'
 import { playGame, refused, settings } from '../shared/sim'
 import type { GuideMode, PolicyMode } from '../shared/sim'
+import { parallel, serve } from './workers'
 
-const flag = process.argv.find(a => a.startsWith('--policy='))
-const guide = process.argv.find(a => a.startsWith('--guide='))
-const args = process.argv.slice(2).filter(a => a !== flag && a !== guide)
+interface Job { team: number, g: number }
+interface Done { result: number, ms: number, refused: string[] }
+
+// Read by the parent and by each worker, which is started with the same arguments.
+const argv = process.argv.slice(2).filter(a => a !== '--child')
+const flag = argv.find(a => a.startsWith('--policy='))
+const guide = argv.find(a => a.startsWith('--guide='))
+const workersFlag = argv.find(a => a.startsWith('--workers='))
+const args = argv.filter(a => a !== flag && a !== guide && a !== workersFlag)
 const [policyA = 'off', policyB = 'off'] = (flag?.slice('--policy='.length).split(',') ?? []) as PolicyMode[]
 const [guideA = 'off', guideB = 'off'] = (guide?.slice('--guide='.length).split(',') ?? []) as GuideMode[]
 const GAMES = Number(args[0] ?? 20)
@@ -17,22 +26,37 @@ type Mode = 'none' | 'few' | 'all'
 const A = (args[1] ?? 'all') as Mode
 const B = (flag || guide ? A : args[2] ?? 'none') as Mode
 settings.tries = Number(args[3] ?? settings.tries)
-let wins = 0
-let games = 0
-const start = Date.now()
-for (const [i, team] of field.entries()) {
-  for (let g = 0; g < GAMES; g++) {
-    const first = g % 2 === 0
-    settings.plan = first ? { p1: A, p2: B } : { p1: B, p2: A }
-    settings.policy = first ? { p1: policyA, p2: policyB } : { p1: policyB, p2: policyA }
-    settings.guide = first ? { p1: guideA, p2: guideB } : { p1: guideB, p2: guideA }
-    const result = playGame(team.members, team.members, i * 1000 + g)
-    wins += first ? result : 1 - result
-    games++
-  }
+
+/** One game, won or lost by side A. */
+function run({ team, g }: Job): Done {
+  const first = g % 2 === 0
+  settings.plan = first ? { p1: A, p2: B } : { p1: B, p2: A }
+  settings.policy = first ? { p1: policyA, p2: policyB } : { p1: policyB, p2: policyA }
+  settings.guide = first ? { p1: guideA, p2: guideB } : { p1: guideB, p2: guideA }
+  const before = refused.length
+  const start = Date.now()
+  const { members } = field[team]!
+  const result = playGame(members, members, team * 1000 + g)
+  return { result: first ? result : 1 - result, ms: Date.now() - start, refused: refused.slice(before) }
 }
-const rate = wins / games
-const sides = guide ? ['guide', guideA, guideB] : flag ? ['policy', policyA, policyB] : undefined
-const [nameA, nameB] = sides ? [`${sides[0]} "${sides[1]}"`, `${sides[0]} "${sides[2]}"`] : [`plan "${A}"`, `"${B}"`]
-console.log(`${nameA} against ${nameB}${sides ? ` on plan "${A}"` : ''}: "${sides ? sides[1] : A}" wins ${(100 * rate).toFixed(1)}% of ${games} mirror games (± ${(196 * Math.sqrt(rate * (1 - rate) / games)).toFixed(1)}), ${((Date.now() - start) / games).toFixed(0)} ms per game`)
-console.log(`refused choices: ${refused.length}`, [...new Set(refused)].slice(0, 5))
+
+async function main() {
+  const workers = Number(workersFlag?.split('=')[1] ?? availableParallelism())
+  const jobs: Job[] = field.flatMap((_, team) => Array.from({ length: GAMES }, (_, g) => ({ team, g })))
+  const start = Date.now()
+  const done = await parallel<Job, Done>(fileURLToPath(import.meta.url), argv, jobs, workers)
+  const wall = Date.now() - start
+
+  const games = done.length
+  const rate = done.reduce((sum, d) => sum + d.result, 0) / games
+  const refusals = done.flatMap(d => d.refused)
+  const sides = guide ? ['guide', guideA, guideB] : flag ? ['policy', policyA, policyB] : undefined
+  const [nameA, nameB] = sides ? [`${sides[0]} "${sides[1]}"`, `${sides[0]} "${sides[2]}"`] : [`plan "${A}"`, `"${B}"`]
+  console.log(`${nameA} against ${nameB}${sides ? ` on plan "${A}"` : ''}: "${sides ? sides[1] : A}" wins ${(100 * rate).toFixed(1)}% of ${games} mirror games (± ${(196 * Math.sqrt(rate * (1 - rate) / games)).toFixed(1)})`)
+  console.log(`refused choices: ${refusals.length}`, [...new Set(refusals)].slice(0, 5))
+  const cpu = done.reduce((sum, d) => sum + d.ms, 0)
+  console.log(`ms per game: ${(cpu / games).toFixed(0)} inside a worker, ${(wall / games).toFixed(0)} overall with ${workers} workers`)
+}
+
+if (process.argv[2] === '--child') serve(run)
+else await main()

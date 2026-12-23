@@ -1,16 +1,19 @@
 // Learns which move a player picks, given the position: a conditional logit over the options of every
 // move choice in the cached bo3 replays (pnpm replays). Writes the model to .replays/policy.json,
 // or with --save to shared/policy.json, the one the bot plays with.
+// With --series it compares it with a model that also knows the earlier games of the series.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { features, habitKey, readDecisions } from '../shared/policy'
-import type { Decision, Habits, PolicyFeature } from '../shared/policy'
+import type { Decision, Habits } from '../shared/policy'
+import { groupSeries, histories, seriesFeatures } from '../shared/series'
+import type { History } from '../shared/series'
 import type { Spread } from '../shared/sheets'
 import { dex } from '../shared/showdown'
 import { dot, heldOut, invert } from './fit'
 import { readReplays } from './replays.mjs'
 
 /** `x` holds one row of features per option. */
-interface Sample { x: number[][], picked: number, decision: Decision }
+interface Sample { x: number[][], picked: number, decision: Decision, history?: History }
 const L2 = 1e-4
 /** A rate over fewer chances than this is noise, as in scripts/replay-stats.mjs. */
 const MIN_CHANCES = 15
@@ -95,25 +98,35 @@ function standardErrors(w: number[], games: Sample[][]) {
 const spreadsFile = new URL('../.replays/spreads.json', import.meta.url)
 const spreads: Record<string, Spread> = existsSync(spreadsFile) ? JSON.parse(readFileSync(spreadsFile, 'utf8')) : {}
 
+const series = process.argv.includes('--series')
+const replays = readReplays('gen9championsvgc2026regmdbo3')
+const { placed, unplaced } = groupSeries(series ? replays : [])
+// A game that could not be placed reads as a first game, so its features are all 0.
+const past = histories([...placed, ...unplaced.map(replay => ({ series: replay.id, number: 1, replay }))])
+
 const skipped: Record<string, number> = {}
 let unreadable = 0
-const games = readReplays('gen9championsvgc2026regmdbo3').flatMap(({ players, log }) => {
+const games = replays.flatMap(({ id, players, log }) => {
   const game = readDecisions(log, spreads)
   if (!game) {
     unreadable++
     return []
   }
   for (const [reason, n] of Object.entries(game.skipped)) skipped[reason] = (skipped[reason] ?? 0) + n
-  return [{ test: heldOut(players), decisions: game.decisions }]
+  return [{ test: heldOut(players), history: past.get(id), decisions: game.decisions }]
 })
 const habits = habitRates(games.filter(g => !g.test).flatMap(g => g.decisions))
-let names: PolicyFeature[] = []
-const sampled = games.map(({ test, decisions }) => ({
+let names: string[] = []
+const sampled = games.map(({ test, history, decisions }) => ({
   test,
+  history,
   samples: decisions.map((decision): Sample => {
-    const rows = decision.options.map(o => features(decision.position, decision.actor, o, habits))
-    names = Object.keys(rows[0]!) as PolicyFeature[]
-    return { x: rows.map(r => Object.values(r)), picked: decision.picked, decision }
+    const rows = decision.options.map(o => ({
+      ...features(decision.position, decision.actor, o, habits),
+      ...history && seriesFeatures(history, decision.seat, decision.position, decision.actor, o),
+    }))
+    names = Object.keys(rows[0]!)
+    return { x: rows.map(r => Object.values(r)), picked: decision.picked, decision, history }
   }),
 }))
 const trained = sampled.filter(g => !g.test).map(g => g.samples)
@@ -143,11 +156,59 @@ function judge(label: string, w: number[], samples: Sample[]) {
 }
 
 /** Fits on these features alone and judges on the held-out decisions. */
-function model(label: string, used: PolicyFeature[]) {
+function model(label: string, used: string[]) {
   const only = (s: Sample): Sample => ({ ...s, x: s.x.map(row => used.map(k => row[names.indexOf(k)]!)) })
   const { w, iterations } = fit(train.map(only))
   judge(`${label} (${iterations} iterations)`, w, test.map(only))
   return w
+}
+
+function weightTable(w: number[], errors: number[], shown: string[]) {
+  const options = train.flatMap(s => s.x)
+  console.table(Object.fromEntries(shown.map((name) => {
+    const i = names.indexOf(name)
+    return [name, {
+      'weight': Math.round(w[i]! * 1000) / 1000,
+      '± se': Math.round(errors[i]! * 1000) / 1000,
+      'options': percent(options.filter(row => row[i] !== 0).length / options.length),
+    }]
+  })))
+}
+
+function save(out: string, w: number[]) {
+  writeFileSync(new URL(`../${out}`, import.meta.url), JSON.stringify({ weights: Object.fromEntries(names.map((name, i) => [name, w[i]])), habits }) + '\n')
+  console.log(`wrote ${out}`)
+}
+
+/** The current model against the one that also sees the earlier games of the series. */
+function seriesReport() {
+  const numbers = placed.map(p => p.number)
+  const cached = [...past.values()]
+  console.log(`series: ${new Set(placed.map(p => p.series)).size}, games 1 / 2 / 3: ${[1, 2, 3].map(n => numbers.filter(v => v === n).length).join(' / ')}, logs not placed: ${unplaced.length}`)
+  console.log(`games 2 and 3 with an earlier game not cached: ${cached.filter(h => h.earlier.length < h.number - 1).length} of ${cached.filter(h => h.number > 1).length}`)
+  const added = Object.keys(seriesFeatures(cached[0]!, 'p1', train[0]!.decision.position, train[0]!.decision.actor, train[0]!.decision.options[0]!))
+  const current = names.filter(n => !added.includes(n))
+  const base = model('current, all decisions', current)
+  const full = model('series, all decisions', names)
+  const before = names.map(n => base[current.indexOf(n)] ?? 0)
+  for (const [label, keep] of [
+    ['game 1', (s: Sample) => s.history?.number === 1],
+    ['games 2 and 3', (s: Sample) => (s.history?.number ?? 1) > 1],
+    ['first turn out, games 2 and 3', (s: Sample) => (s.history?.number ?? 1) > 1 && s.decision.actor.firstTurn],
+  ] as const) {
+    const part = test.filter(keep)
+    judge(`current, ${label}, ${part.length} decisions`, before, part)
+    judge(`series, ${label}, ${part.length} decisions`, full, part)
+  }
+  // The games of a series share their history, so the errors are clustered by series.
+  const clusters = Map.groupBy(trained.flat(), s => s.history!.series)
+  weightTable(full, standardErrors(full, [...clusters.values()]), added)
+  save('.replays/policy-series.json', full)
+}
+
+if (series) {
+  seriesReport()
+  process.exit(0)
 }
 
 judge('(a) uniform', names.map(() => 0), test)
@@ -168,14 +229,6 @@ for (const [label, keep] of [
   judge(`(d) ${label}, ${part.length} decisions`, w, part)
 }
 
-const errors = standardErrors(w, trained)
-const options = train.flatMap(s => s.x)
-console.table(Object.fromEntries(names.map((name, i) => [name, {
-  'weight': Math.round(w[i]! * 1000) / 1000,
-  '± se': Math.round(errors[i]! * 1000) / 1000,
-  'options': percent(options.filter(row => row[i] !== 0).length / options.length),
-}])))
+weightTable(w, standardErrors(w, trained), names)
 
-const out = process.argv.includes('--save') ? 'shared/policy.json' : '.replays/policy.json'
-writeFileSync(new URL(`../${out}`, import.meta.url), JSON.stringify({ weights: Object.fromEntries(names.map((name, i) => [name, w[i]])), habits }) + '\n')
-console.log(`wrote ${out}`)
+save(process.argv.includes('--save') ? 'shared/policy.json' : '.replays/policy.json', w)

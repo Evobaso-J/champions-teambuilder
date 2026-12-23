@@ -86,6 +86,8 @@ whatever order the workers finish in.
   what each feature weighs. `pnpm policy --save` writes the model to `shared/policy.json`; the bot
   picks moves with it only when `settings.policy` says so (off by default): try it with
   `pnpm duel 20 none none --policy=best,off` or `pnpm validate --policy=best`.
+  `pnpm policy --series` also gives it what both sides did in the earlier games of the best-of-three
+  and compares the two on held-out games (`.replays/policy-series.json`; the bot does not use it).
 - `pnpm bring` learns from the cached games which four of six a player brings and which two lead, given both
   team sheets, and reports on held-out games how often it guesses them. The bot does not use it yet.
 - `shared/baseline.json` holds each top team's win rate against the others with this bot.

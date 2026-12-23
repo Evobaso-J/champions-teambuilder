@@ -72,9 +72,10 @@ whatever order the workers finish in.
   won 71% of 200 games against no planning. Planning costs about half a second per game.
 - A second planner (`settings.plan = 'all'`) tries every usable move at every sensible target
   plus one switch per slot, so the simulator shows it what each move does. Against the default
-  planner it won 45% of 60 games with one try per option and 55% with three (margin 13 points
-  both times), at three to eight times the cost. It is the default with three tries all the
-  same, because its games are the ones worth reading; expect several seconds per game.
+  planner it won 63% of 300 games, at about twice the cost.
+- The site plays on the four-option planner with `settings.guide = 'candidates'`: the planner also tries
+  the learned model's three likeliest moves per Pokémon, in every combination. It is level with the
+  second planner (50.7% of 300 games, margin 6 points) in about half the time per game.
   `shared/baseline.json` was computed with the four-option planner and is no longer shown.
 - A position is scored on HP and Pokémon left, stat stages, status conditions (a burn on a
   physical attacker counted apart), how many pairs on the field move first, Tailwind, screens
@@ -97,9 +98,9 @@ whatever order the workers finish in.
   guesses them. The bot does not use it yet.
 - `models/` keeps the fitted models the bot does not play with yet, so a training run is not lost with the
   `.replays/` cache: `bring.json` (`pnpm bring`) and `policy-series-switch.json` (`pnpm policy --series --switch`).
-- `settings.guide` (off by default) lets the planner use that model instead: it also tries the likeliest
-  moves together and supposes both sides play the likeliest one while looking ahead. Measure it with
-  `pnpm duel 30 few few --guide=on,off` (`candidates` or `opponent` for one half only).
+- `settings.guide` says how the planner uses that model: `candidates` (the default) also tries the likeliest
+  moves together, `opponent` supposes both sides play the likeliest one while looking ahead, `on` does both.
+  Measure with `pnpm duel 30 few all --guide=candidates,off` (plan and guide per side).
 - `shared/baseline.json` holds each top team's win rate against the others with this bot.
 - The bot is not validated: on an earlier field of 20 ladder teams its win rates did not follow
   the teams' real results (rank correlation -0.16). The tab is marked experimental for that reason.

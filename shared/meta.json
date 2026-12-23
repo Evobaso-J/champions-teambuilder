@@ -71,6 +71,7 @@
     }
    ],
    "nature": "Adamant",
+   "natureShare": 89,
    "spread": {
     "hp": 32,
     "atk": 32,
@@ -79,8 +80,7 @@
     "spd": 0,
     "spe": 2
    },
-   "spreadShare": 7,
-   "natureShare": 89
+   "spreadShare": 7
   },
   {
    "name": "Sneasler",
@@ -145,6 +145,7 @@
     }
    ],
    "nature": "Adamant",
+   "natureShare": 72,
    "spread": {
     "hp": 2,
     "atk": 32,
@@ -153,8 +154,7 @@
     "spd": 0,
     "spe": 32
    },
-   "spreadShare": 38,
-   "natureShare": 72
+   "spreadShare": 38
   },
   {
    "name": "Heatran",
@@ -219,6 +219,7 @@
     }
    ],
    "nature": "Modest",
+   "natureShare": 85,
    "spread": {
     "hp": 32,
     "atk": 0,
@@ -227,8 +228,7 @@
     "spd": 0,
     "spe": 2
    },
-   "spreadShare": 11,
-   "natureShare": 85
+   "spreadShare": 11
   },
   {
    "name": "Basculegion",
@@ -293,6 +293,7 @@
     }
    ],
    "nature": "Jolly",
+   "natureShare": 49,
    "spread": {
     "hp": 2,
     "atk": 32,
@@ -301,8 +302,7 @@
     "spd": 0,
     "spe": 32
    },
-   "spreadShare": 31,
-   "natureShare": 49
+   "spreadShare": 31
   },
   {
    "name": "Incineroar",
@@ -367,6 +367,7 @@
     }
    ],
    "nature": "Careful",
+   "natureShare": 37,
    "spread": {
     "hp": 32,
     "atk": 0,
@@ -375,8 +376,7 @@
     "spd": 20,
     "spe": 0
    },
-   "spreadShare": 12,
-   "natureShare": 37
+   "spreadShare": 12
   },
   {
    "name": "Regidrago",
@@ -437,6 +437,7 @@
     }
    ],
    "nature": "Timid",
+   "natureShare": 62,
    "spread": {
     "hp": 2,
     "atk": 0,
@@ -445,8 +446,7 @@
     "spd": 0,
     "spe": 32
    },
-   "spreadShare": 52,
-   "natureShare": 62
+   "spreadShare": 52
   },
   {
    "name": "Whimsicott",
@@ -511,6 +511,7 @@
     }
    ],
    "nature": "Timid",
+   "natureShare": 83,
    "spread": {
     "hp": 2,
     "atk": 0,
@@ -519,8 +520,7 @@
     "spd": 0,
     "spe": 32
    },
-   "spreadShare": 63,
-   "natureShare": 83
+   "spreadShare": 63
   },
   {
    "name": "Garchomp",
@@ -585,6 +585,7 @@
     }
    ],
    "nature": "Jolly",
+   "natureShare": 39,
    "spread": {
     "hp": 2,
     "atk": 32,
@@ -593,8 +594,7 @@
     "spd": 0,
     "spe": 32
    },
-   "spreadShare": 32,
-   "natureShare": 39
+   "spreadShare": 32
   },
   {
    "name": "Froslass",
@@ -659,6 +659,7 @@
     }
    ],
    "nature": "Timid",
+   "natureShare": 75,
    "spread": {
     "hp": 2,
     "atk": 0,
@@ -667,8 +668,7 @@
     "spd": 0,
     "spe": 32
    },
-   "spreadShare": 25,
-   "natureShare": 75
+   "spreadShare": 25
   },
   {
    "name": "Regieleki",
@@ -729,6 +729,7 @@
     }
    ],
    "nature": "Timid",
+   "natureShare": 60,
    "spread": {
     "hp": 2,
     "atk": 0,
@@ -737,8 +738,7 @@
     "spd": 0,
     "spe": 32
    },
-   "spreadShare": 70,
-   "natureShare": 60
+   "spreadShare": 70
   },
   {
    "name": "Raichu",
@@ -803,6 +803,7 @@
     }
    ],
    "nature": "Timid",
+   "natureShare": 78,
    "spread": {
     "hp": 2,
     "atk": 0,
@@ -811,8 +812,7 @@
     "spd": 0,
     "spe": 32
    },
-   "spreadShare": 17,
-   "natureShare": 78
+   "spreadShare": 17
   },
   {
    "name": "Salamence",
@@ -877,6 +877,7 @@
     }
    ],
    "nature": "Timid",
+   "natureShare": 61,
    "spread": {
     "hp": 2,
     "atk": 0,
@@ -885,8 +886,7 @@
     "spd": 0,
     "spe": 32
    },
-   "spreadShare": 35,
-   "natureShare": 61
+   "spreadShare": 35
   },
   {
    "name": "Primarina",
@@ -951,6 +951,7 @@
     }
    ],
    "nature": "Modest",
+   "natureShare": 82,
    "spread": {
     "hp": 21,
     "atk": 0,
@@ -959,8 +960,7 @@
     "spd": 0,
     "spe": 16
    },
-   "spreadShare": 9,
-   "natureShare": 82
+   "spreadShare": 9
   },
   {
    "name": "Kingambit",
@@ -1025,6 +1025,7 @@
     }
    ],
    "nature": "Adamant",
+   "natureShare": 86,
    "spread": {
     "hp": 32,
     "atk": 32,
@@ -1033,8 +1034,7 @@
     "spd": 2,
     "spe": 0
    },
-   "spreadShare": 18,
-   "natureShare": 86
+   "spreadShare": 18
   },
   {
    "name": "Floette-Eternal",
@@ -1099,6 +1099,7 @@
     }
    ],
    "nature": "Modest",
+   "natureShare": 83,
    "spread": {
     "hp": 2,
     "atk": 0,
@@ -1107,8 +1108,7 @@
     "spd": 0,
     "spe": 32
    },
-   "spreadShare": 14,
-   "natureShare": 83
+   "spreadShare": 14
   },
   {
    "name": "Charizard",
@@ -1173,6 +1173,7 @@
     }
    ],
    "nature": "Modest",
+   "natureShare": 70,
    "spread": {
     "hp": 2,
     "atk": 0,
@@ -1181,8 +1182,7 @@
     "spd": 0,
     "spe": 32
    },
-   "spreadShare": 23,
-   "natureShare": 70
+   "spreadShare": 23
   },
   {
    "name": "Gholdengo",
@@ -1243,6 +1243,7 @@
     }
    ],
    "nature": "Modest",
+   "natureShare": 73,
    "spread": {
     "hp": 2,
     "atk": 0,
@@ -1251,8 +1252,7 @@
     "spd": 0,
     "spe": 32
    },
-   "spreadShare": 24,
-   "natureShare": 73
+   "spreadShare": 24
   },
   {
    "name": "Farigiraf",
@@ -1317,6 +1317,7 @@
     }
    ],
    "nature": "Bold",
+   "natureShare": 27,
    "spread": {
     "hp": 29,
     "atk": 0,
@@ -1325,8 +1326,7 @@
     "spd": 23,
     "spe": 0
    },
-   "spreadShare": 6,
-   "natureShare": 27
+   "spreadShare": 6
   },
   {
    "name": "Indeedee-F",
@@ -1391,6 +1391,7 @@
     }
    ],
    "nature": "Relaxed",
+   "natureShare": 46,
    "spread": {
     "hp": 32,
     "atk": 0,
@@ -1399,8 +1400,7 @@
     "spd": 2,
     "spe": 0
    },
-   "spreadShare": 62,
-   "natureShare": 46
+   "spreadShare": 62
   },
   {
    "name": "Archaludon",
@@ -1465,6 +1465,7 @@
     }
    ],
    "nature": "Modest",
+   "natureShare": 46,
    "spread": {
     "hp": 32,
     "atk": 0,
@@ -1473,8 +1474,7 @@
     "spd": 32,
     "spe": 2
    },
-   "spreadShare": 4,
-   "natureShare": 46
+   "spreadShare": 4
   },
   {
    "name": "Staraptor",
@@ -1539,6 +1539,7 @@
     }
    ],
    "nature": "Jolly",
+   "natureShare": 79,
    "spread": {
     "hp": 2,
     "atk": 32,
@@ -1547,8 +1548,7 @@
     "spd": 0,
     "spe": 32
    },
-   "spreadShare": 16,
-   "natureShare": 79
+   "spreadShare": 16
   },
   {
    "name": "Pelipper",
@@ -1613,6 +1613,7 @@
     }
    ],
    "nature": "Modest",
+   "natureShare": 46,
    "spread": {
     "hp": 2,
     "atk": 0,
@@ -1621,8 +1622,7 @@
     "spd": 0,
     "spe": 32
    },
-   "spreadShare": 28,
-   "natureShare": 46
+   "spreadShare": 28
   },
   {
    "name": "Ninetales-Alola",
@@ -1687,6 +1687,7 @@
     }
    ],
    "nature": "Timid",
+   "natureShare": 87,
    "spread": {
     "hp": 2,
     "atk": 0,
@@ -1695,8 +1696,7 @@
     "spd": 0,
     "spe": 32
    },
-   "spreadShare": 24,
-   "natureShare": 87
+   "spreadShare": 24
   },
   {
    "name": "Latias",
@@ -1757,6 +1757,7 @@
     }
    ],
    "nature": "Timid",
+   "natureShare": 74,
    "spread": {
     "hp": 2,
     "atk": 0,
@@ -1765,8 +1766,7 @@
     "spd": 0,
     "spe": 32
    },
-   "spreadShare": 18,
-   "natureShare": 74
+   "spreadShare": 18
   },
   {
    "name": "Dondozo",
@@ -1831,6 +1831,7 @@
     }
    ],
    "nature": "Adamant",
+   "natureShare": 57,
    "spread": {
     "hp": 2,
     "atk": 32,
@@ -1839,8 +1840,7 @@
     "spd": 0,
     "spe": 32
    },
-   "spreadShare": 10,
-   "natureShare": 57
+   "spreadShare": 10
   },
   {
    "name": "Grimmsnarl",
@@ -1905,6 +1905,7 @@
     }
    ],
    "nature": "Careful",
+   "natureShare": 44,
    "spread": {
     "hp": 32,
     "atk": 0,
@@ -1913,8 +1914,7 @@
     "spd": 15,
     "spe": 0
    },
-   "spreadShare": 15,
-   "natureShare": 44
+   "spreadShare": 15
   },
   {
    "name": "Tatsugiri",
@@ -1979,6 +1979,7 @@
     }
    ],
    "nature": "Timid",
+   "natureShare": 51,
    "spread": {
     "hp": 2,
     "atk": 0,
@@ -1987,8 +1988,7 @@
     "spd": 0,
     "spe": 32
    },
-   "spreadShare": 47,
-   "natureShare": 51
+   "spreadShare": 47
   },
   {
    "name": "Sylveon",
@@ -2053,6 +2053,7 @@
     }
    ],
    "nature": "Modest",
+   "natureShare": 75,
    "spread": {
     "hp": 32,
     "atk": 0,
@@ -2061,8 +2062,7 @@
     "spd": 0,
     "spe": 0
    },
-   "spreadShare": 15,
-   "natureShare": 75
+   "spreadShare": 15
   },
   {
    "name": "Gengar",
@@ -2127,6 +2127,7 @@
     }
    ],
    "nature": "Timid",
+   "natureShare": 61,
    "spread": {
     "hp": 2,
     "atk": 0,
@@ -2135,8 +2136,7 @@
     "spd": 0,
     "spe": 32
    },
-   "spreadShare": 23,
-   "natureShare": 61
+   "spreadShare": 23
   },
   {
    "name": "Sinistcha",
@@ -2201,6 +2201,7 @@
     }
    ],
    "nature": "Bold",
+   "natureShare": 48,
    "spread": {
     "hp": 32,
     "atk": 0,
@@ -2209,8 +2210,7 @@
     "spd": 20,
     "spe": 0
    },
-   "spreadShare": 14,
-   "natureShare": 48
+   "spreadShare": 14
   },
   {
    "name": "Metagross",
@@ -2275,6 +2275,7 @@
     }
    ],
    "nature": "Adamant",
+   "natureShare": 57,
    "spread": {
     "hp": 2,
     "atk": 32,
@@ -2283,8 +2284,7 @@
     "spd": 0,
     "spe": 32
    },
-   "spreadShare": 26,
-   "natureShare": 57
+   "spreadShare": 26
   },
   {
    "name": "Golisopod",
@@ -2349,6 +2349,7 @@
     }
    ],
    "nature": "Adamant",
+   "natureShare": 67,
    "spread": {
     "hp": 32,
     "atk": 32,
@@ -2357,8 +2358,7 @@
     "spd": 2,
     "spe": 0
    },
-   "spreadShare": 39,
-   "natureShare": 67
+   "spreadShare": 39
   },
   {
    "name": "Milotic",
@@ -2423,6 +2423,7 @@
     }
    ],
    "nature": "Calm",
+   "natureShare": 38,
    "spread": {
     "hp": 32,
     "atk": 0,
@@ -2431,8 +2432,7 @@
     "spd": 5,
     "spe": 4
    },
-   "spreadShare": 9,
-   "natureShare": 38
+   "spreadShare": 9
   },
   {
    "name": "Latios",
@@ -2493,6 +2493,7 @@
     }
    ],
    "nature": "Timid",
+   "natureShare": 79,
    "spread": {
     "hp": 2,
     "atk": 0,
@@ -2501,8 +2502,7 @@
     "spd": 0,
     "spe": 32
    },
-   "spreadShare": 69,
-   "natureShare": 79
+   "spreadShare": 69
   },
   {
    "name": "Glimmora",
@@ -2567,6 +2567,7 @@
     }
    ],
    "nature": "Modest",
+   "natureShare": 50,
    "spread": {
     "hp": 2,
     "atk": 0,
@@ -2575,8 +2576,7 @@
     "spd": 0,
     "spe": 32
    },
-   "spreadShare": 31,
-   "natureShare": 50
+   "spreadShare": 31
   },
   {
    "name": "Tyranitar",
@@ -2641,6 +2641,7 @@
     }
    ],
    "nature": "Adamant",
+   "natureShare": 46,
    "spread": {
     "hp": 18,
     "atk": 16,
@@ -2649,8 +2650,7 @@
     "spd": 0,
     "spe": 32
    },
-   "spreadShare": 17,
-   "natureShare": 46
+   "spreadShare": 17
   },
   {
    "name": "Armarouge",
@@ -2715,6 +2715,7 @@
     }
    ],
    "nature": "Modest",
+   "natureShare": 63,
    "spread": {
     "hp": 2,
     "atk": 0,
@@ -2723,8 +2724,7 @@
     "spd": 0,
     "spe": 32
    },
-   "spreadShare": 37,
-   "natureShare": 63
+   "spreadShare": 37
   },
   {
    "name": "Gardevoir",
@@ -2789,6 +2789,7 @@
     }
    ],
    "nature": "Modest",
+   "natureShare": 67,
    "spread": {
     "hp": 2,
     "atk": 0,
@@ -2797,8 +2798,7 @@
     "spd": 0,
     "spe": 32
    },
-   "spreadShare": 29,
-   "natureShare": 67
+   "spreadShare": 29
   },
   {
    "name": "Camerupt",
@@ -2863,6 +2863,7 @@
     }
    ],
    "nature": "Quiet",
+   "natureShare": 91,
    "spread": {
     "hp": 32,
     "atk": 0,
@@ -2871,8 +2872,7 @@
     "spd": 0,
     "spe": 0
    },
-   "spreadShare": 54,
-   "natureShare": 91
+   "spreadShare": 54
   },
   {
    "name": "Excadrill",
@@ -2937,6 +2937,7 @@
     }
    ],
    "nature": "Adamant",
+   "natureShare": 68,
    "spread": {
     "hp": 2,
     "atk": 32,
@@ -2945,8 +2946,7 @@
     "spd": 0,
     "spe": 32
    },
-   "spreadShare": 55,
-   "natureShare": 68
+   "spreadShare": 55
   }
  ]
 }

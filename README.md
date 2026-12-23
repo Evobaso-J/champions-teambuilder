@@ -88,4 +88,14 @@ Without them the endpoint answers 503 and the rest of the app works.
 
 ## Deploy
 
-Netlify builds with `pnpm build`; `netlify.toml` sets the Node version.
+Netlify builds with the command in `netlify.toml`, which sets the Node version.
+
+The meta refreshes by itself: every build runs `pnpm meta` first, and
+`netlify/functions/refresh-data.mjs` asks for a build once a day. For that, create a build hook
+in the site's Netlify settings (Build & deploy, Build hooks) and save its URL as the
+`BUILD_HOOK_URL` environment variable. When Pikalytics cannot be read, the build keeps the data
+committed in the repository, and the page shows that data's date.
+
+Data is fetched at build time and not on each visit: a refresh reads about 45 Pikalytics pages,
+which is too slow and too heavy on their server to repeat for every visitor. `pnpm playbook`
+(players' habits from Showdown replays) and `pnpm learnsets` stay manual: they change slowly.

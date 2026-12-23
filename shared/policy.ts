@@ -336,7 +336,7 @@ export interface Half { option: Option, x: ReturnType<typeof features> }
 export function pairFeatures(a: Half, b: Half) {
   const [one, two] = [a, b].map(({ option, x }) => {
     const move = dex.moves.get(option.move)
-    const damaging = move.category !== 'Status'
+    const damaging = !option.switchTo && move.category !== 'Status'
     return {
       damaging,
       /** The foe's slot it is aimed at, when damaging and single-target. */

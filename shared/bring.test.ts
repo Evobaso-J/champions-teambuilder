@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { features, readChoices } from './bring'
+import { arrangements, bringSeriesFeatures, consistent, features, matchup, pairFeatures, readChoices } from './bring'
 import { emptySp } from './dex'
 import type { Member } from './dex'
+import type { History } from './series'
 
 const LOG = `|showteam|p1|Garchomp||LifeOrb|RoughSkin|DragonClaw|Jolly|]Whimsicott||FocusSash|Prankster|Tailwind|Timid|]Froslass||Froslassite|CursedBody|Blizzard|Timid|]Incineroar||SitrusBerry|Intimidate|FakeOut|Careful|
 |showteam|p2|Snorlax||Leftovers|ThickFat|BodySlam|Careful|]Gengar||Gengarite|CursedBody|ShadowBall|Timid|]Sneasler||WhiteHerb|Unburden|GunkShot|Jolly|
@@ -47,5 +48,63 @@ describe('features', () => {
     // No damaging move; faster than both.
     expect(lass).toMatchObject({ hits: 0, outspeeds: 1, megaClash: 1 })
     expect(lass!.takes).toBeGreaterThan(0)
+  })
+})
+
+describe('arrangements', () => {
+  it('splits a six into two leads, two behind and two left out, every way', () => {
+    expect(arrangements).toHaveLength(90)
+    expect(new Set(arrangements.map(a => `${a.lead} ${a.back}`)).size).toBe(90)
+    for (const { lead, back } of arrangements) expect(new Set([...lead, ...back]).size).toBe(4)
+  })
+
+  it('keeps those that could have been the game shown', () => {
+    const count = (shown: number[]) => arrangements.filter(a => consistent(a, [1, 0], shown)).length
+    expect([count([1, 0, 4, 5]), count([1, 0, 4]), count([1, 0])]).toEqual([1, 3, 6])
+  })
+})
+
+const SIX = [
+  mon('Incineroar', ['Fake Out', 'Flare Blitz']),
+  mon('Garchomp', ['Earthquake', 'Swords Dance'], { item: 'Garchompite' }),
+  mon('Whimsicott', ['Tailwind']),
+  mon('Clefable', ['Follow Me', 'Dazzling Gleam']),
+]
+const FOES = [mon('Heatran', ['Magma Storm']), mon('Snorlax', ['Body Slam'])]
+const RATES = { lead: { '': 0.3 }, pair: { '': 0.1, 'Garchomp+Incineroar': 0.4 } }
+
+describe('pairFeatures', () => {
+  it('says what two leads do together', () => {
+    const of = (lead: number[]) => pairFeatures(SIX, FOES, lead, matchup(SIX, FOES), RATES)
+    expect(of([0, 1])).toMatchObject({ fakeOutSetup: 1, speedControl: 0, redirectSetup: 0, spreadPair: 0, megaLead: 1 })
+    expect(of([0, 1]).pairHabit).toBeCloseTo(Math.log(0.41 / 0.11))
+    expect(of([1, 3])).toMatchObject({ fakeOutSetup: 0, redirectSetup: 1, spreadPair: 1, pairHabit: 0 })
+    expect(of([0, 2])).toMatchObject({ fakeOutSetup: 1, speedControl: 1, redirectSetup: 0, megaLead: 0 })
+  })
+})
+
+describe('bringSeriesFeatures', () => {
+  const side = (leads: string[], brought: string[], won: boolean) => ({ leads, brought, won, first: [], uses: {} })
+  const history: History = {
+    series: 's',
+    number: 2,
+    players: { p1: 'ann', p2: 'bob' },
+    earlier: [{ number: 1, shown: {
+      ann: side(['Incineroar', 'Garchomp'], ['Incineroar', 'Garchomp', 'Clefable'], false),
+      bob: side(['Heatran'], ['Heatran'], true),
+    } }],
+  }
+  const of = (past: History | undefined) =>
+    bringSeriesFeatures(past, 'p1', SIX, FOES, { lead: [0, 1], back: [2, 3] }, matchup(SIX, FOES))
+
+  it('counts what was led and brought the game before, and whether it lost', () => {
+    expect(of(history)).toMatchObject({ ledBefore: 2, ledBeforeLost: 2, broughtBefore: 3, broughtBeforeLost: 3, sameLeadPair: 1 })
+    expect(of(history).versusLastLeads).toBeGreaterThan(0)
+  })
+
+  it('is all 0 without that game', () => {
+    for (const past of [undefined, { ...history, number: 1, earlier: [] }, { ...history, number: 3 }]) {
+      expect(Object.values(of(past)).every(v => v === 0)).toBe(true)
+    }
   })
 })

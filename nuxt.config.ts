@@ -16,6 +16,14 @@ export default defineNuxtConfig({
       title: 'Champions Team Builder',
       htmlAttrs: { lang: 'it' },
       meta: [{ name: 'viewport', content: 'width=device-width, initial-scale=1, viewport-fit=cover' }],
+      // The demo runs from a sub-folder, where absolute icon paths would miss; favicon.ico is its fallback.
+      link: demo
+        ? []
+        : [
+            { rel: 'icon', type: 'image/png', sizes: '192x192', href: '/icon-192.png' },
+            { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' },
+            { rel: 'manifest', href: '/manifest.webmanifest' },
+          ],
     },
   },
   router: { options: { hashMode: demo } },

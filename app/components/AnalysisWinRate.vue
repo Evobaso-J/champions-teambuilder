@@ -44,15 +44,35 @@ function sentence(e: ReplayEvent) {
 
 type Downloads = { save: (file: { filename: string, data: string }) => Promise<unknown> }
 type Host = { claude?: { use?: (name: string) => Promise<Downloads | null> } }
-/** '' | 'saved' | 'failed' */
+/** '' | 'saved' | 'failed' | 'blocked' */
 const exported = ref('')
+
+/** A Claude artifact can neither open tabs nor load Showdown's viewer, so there the replay can only be saved. */
+const canOpen = !(window as Host).claude
+
+/** The game on show as a Showdown replay page, at an address of this browser's own. */
+function replayUrl() {
+  const replay = watching.value?.replays[game.value]
+  if (!replay) return
+  const data = showdownReplay(replay.log, replay.seat, t('replay.you'), t('replay.foe'))
+  return { data, url: URL.createObjectURL(new Blob([data], { type: 'text/html' })) }
+}
+
+/** Opens the game on show in Showdown's replay viewer, in a new tab. */
+function openReplay() {
+  const page = replayUrl()
+  if (!page) return
+  exported.value = window.open(page.url, '_blank') ? '' : 'blocked'
+  // The new tab needs the address until it has loaded.
+  setTimeout(() => URL.revokeObjectURL(page.url), 60_000)
+}
 
 /** Saves the game on show as a Showdown replay file. */
 async function exportReplay() {
-  const replay = watching.value?.replays[game.value]
-  if (!replay) return
+  const page = replayUrl()
+  if (!page) return
+  const { data, url } = page
   const filename = `replay-${watching.value!.title.replace(/[^\w]+/g, '-').replace(/^-|-$/g, '')}-${game.value + 1}.html`
-  const data = showdownReplay(replay.log, replay.seat, t('replay.you'), t('replay.foe'))
   try {
     // Inside a Claude artifact a page cannot start a download itself: the host saves the file.
     const downloads = await (window as Host).claude?.use?.('downloads')
@@ -60,14 +80,15 @@ async function exportReplay() {
       await downloads.save({ filename, data })
     }
     else {
-      const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([data], { type: 'text/html' })), download: filename })
-      link.click()
-      URL.revokeObjectURL(link.href)
+      Object.assign(document.createElement('a'), { href: url, download: filename }).click()
     }
     exported.value = 'saved'
   }
   catch {
     exported.value = 'failed'
+  }
+  finally {
+    URL.revokeObjectURL(url)
   }
 }
 
@@ -229,16 +250,25 @@ const rows = computed(() => field
           </UButton>
         </div>
         <div class="mb-3 space-y-1">
-          <UButton
-            color="neutral"
-            variant="subtle"
-            icon="i-lucide-download"
-            @click="exportReplay"
-          >
-            {{ t('winrate.export') }}
-          </UButton>
+          <div class="flex flex-wrap gap-2">
+            <UButton
+              v-if="canOpen"
+              icon="i-lucide-external-link"
+              @click="openReplay"
+            >
+              {{ t('winrate.open') }}
+            </UButton>
+            <UButton
+              color="neutral"
+              variant="subtle"
+              icon="i-lucide-download"
+              @click="exportReplay"
+            >
+              {{ t('winrate.export') }}
+            </UButton>
+          </div>
           <p class="text-xs text-muted">
-            {{ t('winrate.exportHint') }}
+            {{ t(canOpen ? 'winrate.openHint' : 'winrate.exportHint') }}
           </p>
           <p
             v-if="exported"

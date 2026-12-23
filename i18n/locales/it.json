@@ -119,10 +119,13 @@
     "games": "Partite",
     "won": "vinta",
     "lost": "persa",
-    "export": "Scarica per Showdown",
+    "export": "Scarica",
     "exportHint": "Un file HTML nel formato dei replay di Showdown: aprilo nel browser per rivedere la partita animata. Serve la connessione.",
     "saved": "File salvato.",
-    "failed": "Salvataggio non riuscito o annullato."
+    "failed": "Salvataggio non riuscito o annullato.",
+    "open": "Apri in Showdown",
+    "openHint": "Apre la partita animata nel visualizzatore di Showdown, in una nuova scheda. Serve la connessione.",
+    "blocked": "Il browser ha bloccato la nuova scheda: consenti i popup per questo sito, oppure scarica il file."
   },
   "replay": {
     "turn": "Turno {what}",

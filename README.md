@@ -95,6 +95,9 @@ whatever order the workers finish in.
 - `pnpm bring` learns from the cached games which two of six a player leads and which two wait behind them,
   given both team sheets and the earlier games of the series, and reports on held-out games how often it
   guesses them. The bot does not use it yet.
+- `settings.guide` (off by default) lets the planner use that model instead: it also tries the likeliest
+  moves together and supposes both sides play the likeliest one while looking ahead. Measure it with
+  `pnpm duel 30 few few --guide=on,off` (`candidates` or `opponent` for one half only).
 - `shared/baseline.json` holds each top team's win rate against the others with this bot.
 - The bot is not validated: on an earlier field of 20 ladder teams its win rates did not follow
   the teams' real results (rank correlation -0.16). The tab is marked experimental for that reason.

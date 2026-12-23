@@ -1,0 +1,47 @@
+name: Refresh data
+
+# Once a day, fetch the meta from Pikalytics and commit it when it changed. The commit lands on
+# main, so the host's Git integration (Cloudflare Workers Builds) deploys the site with fresh data.
+on:
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: refresh-data
+
+jobs:
+  refresh:
+    name: Refresh
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 23.6.0
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # Fails, and commits nothing, when Pikalytics cannot be read or its pages changed shape.
+      - run: pnpm meta
+
+      # Data the app cannot analyse must not reach the site.
+      - run: pnpm test:unit --run
+
+      - name: Commit the new data
+        run: |
+          git add shared/meta.json shared/teams.json
+          if git diff --cached --quiet; then
+            echo "Data unchanged."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Refresh the Pikalytics data"
+          git push

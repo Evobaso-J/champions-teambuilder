@@ -1,8 +1,0 @@
-[build]
-  # Every build first refreshes the meta from Pikalytics. If Pikalytics cannot be reached or
-  # changed its pages, the build goes on with the data committed in the repository.
-  command = "(pnpm meta || echo 'Pikalytics refresh failed: building with the committed data') && pnpm build"
-  publish = "dist"
-
-[build.environment]
-  NODE_VERSION = "24"

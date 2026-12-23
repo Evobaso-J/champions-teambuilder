@@ -88,17 +88,20 @@ Without them the endpoint answers 503 and the rest of the app works.
 
 ## Deploy
 
-Netlify builds with the command in `netlify.toml`, which sets the Node version.
+The site runs on Cloudflare Workers (`wrangler.jsonc`). Build with
+`NITRO_PRESET=cloudflare_module pnpm build`, then `wrangler deploy`; with Workers Builds connected
+to this repository, every push to `main` does both.
 
-The meta refreshes by itself: every build runs `pnpm meta` first, and
-`netlify/functions/refresh-data.mjs` asks for a build once a day. For that, create a build hook
-in the site's Netlify settings (Build & deploy, Build hooks) and save its URL as the
-`BUILD_HOOK_URL` environment variable. When Pikalytics cannot be read, the build keeps the data
-committed in the repository, and the page shows that data's date.
+The meta refreshes by itself: `.github/workflows/refresh-data.yml` runs `pnpm meta` once a day
+and commits `shared/meta.json` and `shared/teams.json` when they changed, which triggers a
+deploy. When Pikalytics cannot be read the run fails and the site keeps the last data; the page
+shows that data's date. The workflow can also be started by hand from the Actions tab.
 
-Data is fetched at build time and not on each visit: a refresh reads about 45 Pikalytics pages,
+Data is fetched once a day and not on each visit: a refresh reads about 45 Pikalytics pages,
 which is too slow and too heavy on their server to repeat for every visitor. `pnpm playbook`
 (players' habits from Showdown replays) and `pnpm learnsets` stay manual: they change slowly.
+
+The AI advice needs two secrets on the Worker: `NUXT_ANTHROPIC_API_KEY` and `NUXT_APP_KEY`.
 
 ## Credits
 

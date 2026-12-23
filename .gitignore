@@ -26,8 +26,8 @@ logs
 # eslint cache
 .eslintcache
 
-# Local Netlify folder
-.netlify
+# Local Cloudflare folder
+.wrangler
 
 
 # Downloaded sprites, joined into public/sprites.webp

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { field } from './field'
-import { readReplay } from './replay'
+import { readReplay, showdownReplay } from './replay'
 import * as sim from './sim'
 import { parseTeam } from './team'
 
@@ -106,6 +106,21 @@ describe('playGame', () => {
     expect(events.filter(e => e.kind === 'faint').length).toBeLessThanOrEqual(8)
     expect(events.at(-1)).toEqual({ kind: 'win', mine: result === 1 })
     expect(readReplay(log, 'p2').at(-1)).toEqual({ kind: 'win', mine: result !== 1 })
+  })
+
+  it('exports a game as a Showdown replay file', () => {
+    let log: string[] = []
+    const result = playGame(STRONG, WEAK, 3, lines => (log = lines))
+    const html = showdownReplay(log, 'p2', 'Tu', 'Avversario')
+    const data = /class="battle-log-data">([\s\S]*?)<\/script>/.exec(html)![1]!.replaceAll('\\/', '/').split('\n')
+    // The public view only: no split markers, and each switch once.
+    expect(data.some(l => l.startsWith('|split|'))).toBe(false)
+    expect(data.filter(l => l.startsWith('|switch|')).length).toBe(log.filter(l => l.startsWith('|switch|')).length / 2)
+    // Seat p2 is the user, so p1 is the opponent, and the winner carries the right name.
+    expect(data).toContain('|player|p1|Avversario||')
+    expect(data).toContain('|player|p2|Tu||')
+    expect(data.at(-1)).toBe(`|win|${result === 1 ? 'Avversario' : 'Tu'}`)
+    expect(html).toContain('replay-embed.js')
   })
 
   it('shows what a move did, not only that it was used', () => {

@@ -118,7 +118,11 @@
     "watchHint": "Le prime 10 partite simulate contro questo team. In rosso le azioni dei tuoi Pokémon.",
     "games": "Partite",
     "won": "vinta",
-    "lost": "persa"
+    "lost": "persa",
+    "export": "Scarica per Showdown",
+    "exportHint": "Un file HTML nel formato dei replay di Showdown: aprilo nel browser per rivedere la partita animata. Serve la connessione.",
+    "saved": "File salvato.",
+    "failed": "Salvataggio non riuscito o annullato."
   },
   "replay": {
     "turn": "Turno {what}",

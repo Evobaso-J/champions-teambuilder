@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import playbook from '~~/shared/playbook.json'
 import { field, margin } from '~~/shared/field'
-import { readReplay } from '~~/shared/replay'
+import { readReplay, showdownReplay } from '~~/shared/replay'
 import type { ReplayEvent } from '~~/shared/replay'
 import type { Replay } from '~~/app/composables/useSimulation'
 
@@ -42,8 +42,38 @@ function sentence(e: ReplayEvent) {
   return t(`replay.${key}`, { who: e.who, target: e.target, what, hp: e.hp, n: e.n, by: e.by, side: t(e.mine ? 'replay.you' : 'replay.foe') })
 }
 
+type Downloads = { save: (file: { filename: string, data: string }) => Promise<unknown> }
+type Host = { claude?: { use?: (name: string) => Promise<Downloads | null> } }
+/** '' | 'saved' | 'failed' */
+const exported = ref('')
+
+/** Saves the game on show as a Showdown replay file. */
+async function exportReplay() {
+  const replay = watching.value?.replays[game.value]
+  if (!replay) return
+  const filename = `replay-${watching.value!.title.replace(/[^\w]+/g, '-').replace(/^-|-$/g, '')}-${game.value + 1}.html`
+  const data = showdownReplay(replay.log, replay.seat, t('replay.you'), t('replay.foe'))
+  try {
+    // Inside a Claude artifact a page cannot start a download itself: the host saves the file.
+    const downloads = await (window as Host).claude?.use?.('downloads')
+    if (downloads) {
+      await downloads.save({ filename, data })
+    }
+    else {
+      const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([data], { type: 'text/html' })), download: filename })
+      link.click()
+      URL.revokeObjectURL(link.href)
+    }
+    exported.value = 'saved'
+  }
+  catch {
+    exported.value = 'failed'
+  }
+}
+
 function watch10(row: { title: string, replays: Replay[] }) {
   game.value = 0
+  exported.value = ''
   watching.value = row
 }
 
@@ -197,6 +227,27 @@ const rows = computed(() => field
           >
             {{ i + 1 }} {{ t(replay.won ? 'winrate.won' : 'winrate.lost') }}
           </UButton>
+        </div>
+        <div class="mb-3 space-y-1">
+          <UButton
+            color="neutral"
+            variant="subtle"
+            icon="i-lucide-download"
+            @click="exportReplay"
+          >
+            {{ t('winrate.export') }}
+          </UButton>
+          <p class="text-xs text-muted">
+            {{ t('winrate.exportHint') }}
+          </p>
+          <p
+            v-if="exported"
+            class="text-xs"
+            :class="exported === 'saved' ? 'text-success' : 'text-error'"
+            role="status"
+          >
+            {{ t(`winrate.${exported}`) }}
+          </p>
         </div>
         <ol class="space-y-1 text-sm">
           <li

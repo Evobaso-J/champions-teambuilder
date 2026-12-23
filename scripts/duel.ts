@@ -1,7 +1,7 @@
 // Is one way of planning stronger than another? Every field team plays itself, one side on plan A
 // and the other on plan B, alternating seats. Above 50% means A wins more with the same team.
-// With --policy=<A>,<B> the sides differ in who picks the moves instead (off, sample or best), both on plan A.
-// With --guide=<A>,<B> they differ in how the planner uses the model (off, candidates, opponent, on or random), both on plan A.
+// With --policy=<A>,<B> the sides differ in who picks the moves instead (off, sample or best), on plan A and plan B (plan A when B is left out).
+// With --guide=<A>,<B> they differ in how the planner uses the model (off, candidates, opponent, on or random), likewise.
 // Usage: pnpm duel [gamesPerTeam=20] [planA=all] [planB=none] [tries] [--policy=best,off] [--guide=on,off] [--workers=N]   (plans: none, few or all)
 import { availableParallelism } from 'node:os'
 import { fileURLToPath } from 'node:url'
@@ -24,7 +24,7 @@ const [guideA = 'off', guideB = 'off'] = (guide?.slice('--guide='.length).split(
 const GAMES = Number(args[0] ?? 20)
 type Mode = 'none' | 'few' | 'all'
 const A = (args[1] ?? 'all') as Mode
-const B = (flag || guide ? A : args[2] ?? 'none') as Mode
+const B = (args[2] ?? (flag || guide ? A : 'none')) as Mode
 settings.tries = Number(args[3] ?? settings.tries)
 
 /** One game, won or lost by side A. */
@@ -52,7 +52,7 @@ async function main() {
   const refusals = done.flatMap(d => d.refused)
   const sides = guide ? ['guide', guideA, guideB] : flag ? ['policy', policyA, policyB] : undefined
   const [nameA, nameB] = sides ? [`${sides[0]} "${sides[1]}"`, `${sides[0]} "${sides[2]}"`] : [`plan "${A}"`, `"${B}"`]
-  console.log(`${nameA} against ${nameB}${sides ? ` on plan "${A}"` : ''}: "${sides ? sides[1] : A}" wins ${(100 * rate).toFixed(1)}% of ${games} mirror games (± ${(196 * Math.sqrt(rate * (1 - rate) / games)).toFixed(1)})`)
+  console.log(`${nameA} against ${nameB}${sides ? ` on plan "${A}"${B === A ? '' : ` against plan "${B}"`}` : ''}: "${sides ? sides[1] : A}" wins ${(100 * rate).toFixed(1)}% of ${games} mirror games (± ${(196 * Math.sqrt(rate * (1 - rate) / games)).toFixed(1)})`)
   console.log(`refused choices: ${refusals.length}`, [...new Set(refusals)].slice(0, 5))
   const cpu = done.reduce((sum, d) => sum + d.ms, 0)
   console.log(`ms per game: ${(cpu / games).toFixed(0)} inside a worker, ${(wall / games).toFixed(0)} overall with ${workers} workers`)

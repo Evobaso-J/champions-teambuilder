@@ -26,7 +26,7 @@ const reading = computed(() =>
 const caveat = ref(false)
 
 const rows = computed(() => field
-  .map((o, index) => ({ index, names: o.members.map(m => m.species).join(' · '), title: `${o.rank}. ${o.author} (${o.record})`, ...state.value.opponents[index]! }))
+  .map((o, index) => ({ index, names: o.members.map(m => m.species).join(' · '), title: t('winrate.opponent', { rank: o.rank, record: o.record }), ...state.value.opponents[index]! }))
   .filter(r => r.games > 0)
   .sort((a, b) => a.wins / a.games - b.wins / b.games))
 type Result = { games: number, wins: number, ties?: number }

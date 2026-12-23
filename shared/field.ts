@@ -1,8 +1,8 @@
 import teamsJson from './teams.json'
 import type { Member } from './dex'
 
-/** One of the best recent tournament teams, as Pikalytics ranks them. */
-export interface Opponent { rank: number, author: string, record: string, archetypes: string, members: Member[] }
+/** One of the best recent tournament teams, as Pikalytics ranks them. Players' names are left out on purpose. */
+export interface Opponent { rank: number, record: string, archetypes: string, members: Member[] }
 
 /** The ten best tournament teams of the format: the field a simulated team plays against. */
 export const field: Opponent[] = teamsJson

@@ -36,7 +36,7 @@ function sentence(p: Problem) {
       const foe = field[p.opponent]!
       return {
         // Counts from tally(): whole numbers, so the plural below always finds its form.
-        title: t(p.tied ? 'problems.winrate.titleTied' : 'problems.winrate.title', { ...p, title: `${foe.rank}. ${foe.author} (${foe.record})` }),
+        title: t(p.tied ? 'problems.winrate.titleTied' : 'problems.winrate.title', { ...p, title: t('winrate.opponent', { rank: foe.rank, record: foe.record }) }),
         detail: t('problems.winrate.detail', { names: foe.members.map(m => m.species).join(', ') }, p.games),
       }
     }

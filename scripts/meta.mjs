@@ -123,7 +123,8 @@ for (const t of top.slice(0, TOP_TEAMS)) {
     if (!set.author.startsWith(t.author)) guessed.push(`${t.author}: ${species}`)
     members.push({ species, item: set.item, ability: set.ability, nature: data.nature, moves: set.moves, sp: data.spread })
   }
-  teams.push({ rank: t.rank, author: t.author, record: t.record, archetypes: t.archetypes, members })
+  // The player's name is used above to find the team's sheets and is not kept: the data is published.
+  teams.push({ rank: t.rank, record: t.record, archetypes: t.archetypes, members })
 }
 
 const meta = {
@@ -139,4 +140,4 @@ writeFileSync(new URL('../shared/meta.json', import.meta.url), JSON.stringify(me
 writeFileSync(new URL('../shared/teams.json', import.meta.url), JSON.stringify(teams) + '\n')
 console.log(`${list.length} Pokémon, ${teams.length} teams, updated ${updated}, double Mega ${meta.doubleMega.teams}/${meta.doubleMega.of}`)
 console.log(`sets taken from common builds: ${guessed.join('; ') || 'none'}`)
-console.log(teams.map(t => `${t.rank} ${t.author} ${t.record}: ${t.members.map(m => m.species).join(', ')}`).join('\n'))
+console.log(teams.map(t => `${t.rank} ${t.record}: ${t.members.map(m => m.species).join(', ')}`).join('\n'))

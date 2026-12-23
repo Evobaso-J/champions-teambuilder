@@ -178,7 +178,7 @@
     "legendTarget": "Obiettivo {target}%: media dei top 10 ({average}%) meno 3 punti",
     "running": "Simulazione in corso: {games} partite su {total}.",
     "score": "{wins} su {games}",
-    "opponent": "{title}: vinte {won}, perse {lost}. Apri le partite.",
+    "opponent": "Team {rank} ({record})",
     "back": "Tutti i team",
     "ahead": "in vantaggio",
     "behind": "in svantaggio",

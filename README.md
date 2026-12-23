@@ -99,3 +99,14 @@ committed in the repository, and the page shows that data's date.
 Data is fetched at build time and not on each visit: a refresh reads about 45 Pikalytics pages,
 which is too slow and too heavy on their server to repeat for every visitor. `pnpm playbook`
 (players' habits from Showdown replays) and `pnpm learnsets` stay manual: they change slowly.
+
+## Credits
+
+- Meta data (usage, win rates, common sets, top tournament teams): [Pikalytics](https://www.pikalytics.com).
+  Tournament players' names are not stored.
+- Battle simulator, move data, replays and sprites: [Pokémon Showdown](https://pokemonshowdown.com)
+  and the `@pkmn` packages built from it.
+- Damage calculator: [`@smogon/calc`](https://github.com/smogon/damage-calc).
+
+Pokémon and its character names are trademarks of Nintendo, Creatures and Game Freak. This is an
+unofficial fan project.

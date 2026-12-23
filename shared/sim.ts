@@ -85,11 +85,11 @@ export type GuideMode = 'off' | 'candidates' | 'opponent' | 'on' | 'random'
  */
 export const settings = {
   playbook: true,
-  // `all` with three tries is slow (seconds per game) and not measurably stronger than `few` in duels.
-  // It is the default because its games are the ones worth reading: every move gets a fair try.
-  plan: { p1: 'all', p2: 'all' } as Record<'p1' | 'p2', 'none' | 'few' | 'all'>,
+  // The four-option planner with the model's likeliest moves added: level with `all` in duels
+  // (50.7% of 300) at about half the time per game. `few` alone loses to `all` (36.7% of 300).
+  plan: { p1: 'few', p2: 'few' } as Record<'p1' | 'p2', 'none' | 'few' | 'all'>,
   policy: { p1: 'off', p2: 'off' } as Record<'p1' | 'p2', PolicyMode>,
-  guide: { p1: 'off', p2: 'off' } as Record<'p1' | 'p2', GuideMode>,
+  guide: { p1: 'candidates', p2: 'candidates' } as Record<'p1' | 'p2', GuideMode>,
   depth: 2,
   tries: 3,
   /** What each term of `standing()` is worth, in HP bars. */

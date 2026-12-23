@@ -268,3 +268,37 @@ export function features(position: Position, actor: Active, { move: name, target
   }
 }
 export type PolicyFeature = keyof ReturnType<typeof features>
+
+/** One partner's side of a pair: the option and the features `features()` gave it. */
+export interface Half { option: Option, x: ReturnType<typeof features> }
+
+/** What the two options of a side do together. */
+export function pairFeatures(a: Half, b: Half) {
+  const [one, two] = [a, b].map(({ option, x }) => {
+    const move = dex.moves.get(option.move)
+    const damaging = move.category !== 'Status'
+    return {
+      damaging,
+      /** The foe's slot it is aimed at, when damaging and single-target. */
+      aim: damaging ? option.target?.slot : undefined,
+      ko: x.ko > 0,
+      fakeOut: x.fakeOutFirst > 0,
+      sets: x.setup + x.setupDone + x.tailwindNew + x.tailwindUp + x.trickRoomGood + x.trickRoomBad > 0,
+      stall: x.protect > 0,
+      hitsPartner: move.target === 'allAdjacent',
+    }
+  }) as [PairSide, PairSide]
+  const aimed = !!one.aim && !!two.aim
+  const sameTarget = aimed && one.aim === two.aim
+  return {
+    sameTarget: Number(sameTarget),
+    overkill: Number(sameTarget && (one.ko || two.ko)),
+    splitKo: Number(aimed && !sameTarget && one.ko && two.ko),
+    fakeOutCover: Number((one.fakeOut && two.sets) || (two.fakeOut && one.sets)),
+    bothProtect: Number(one.stall && two.stall),
+    protectAndHit: Number((one.stall && !two.stall && two.damaging) || (two.stall && !one.stall && one.damaging)),
+    spreadIntoPartner: Number((one.hitsPartner && !two.stall) || (two.hitsPartner && !one.stall)),
+  }
+}
+interface PairSide { damaging: boolean, aim: string | undefined, ko: boolean, fakeOut: boolean, sets: boolean, stall: boolean, hitsPartner: boolean }
+export type PairFeature = keyof ReturnType<typeof pairFeatures>

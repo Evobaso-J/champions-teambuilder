@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { features, moveOptions, readDecisions } from './policy'
+import { features, moveOptions, pairFeatures, readDecisions } from './policy'
 import type { Active, Position, Team } from './policy'
 import { emptySp } from './dex'
 
@@ -90,5 +90,37 @@ describe('features', () => {
     )
     expect(fired(position, 'Rock Slide')).toEqual({ dmg: expect.any(Number), spread: 1 })
     expect(fired(position, 'Will-O-Wisp')).toEqual({ status: 1, statusOnStatused: 1 })
+  })
+})
+
+/** The pair features that fire when the two partners pick these moves, each at the foe of that index. */
+function together(position: Position, ...picks: [string, number?][]) {
+  const [a, b] = picks.map(([move, foe = 0], i) => {
+    const actor = position.own.active[i]!
+    const option = moveOptions(position, actor).find(o => o.move === move && o.target === (o.target && position.foe.active[foe]))!
+    return { option, x: features(position, actor, option, {}) }
+  })
+  return Object.entries(pairFeatures(a!, b!)).filter(([, v]) => v !== 0).map(([k]) => k)
+}
+
+describe('pairFeatures', () => {
+  it('tells doubling into a foe from splitting two knock-outs', () => {
+    const position = at(
+      team(mon('Garchomp', ['Dragon Claw']), mon('Incineroar', ['Flare Blitz'])),
+      team(mon('Snorlax', [], { slot: 'a', hp: 0.05 }), mon('Gengar', [], { slot: 'b', hp: 0.05 })),
+    )
+    expect(together(position, ['Dragon Claw', 0], ['Flare Blitz', 0])).toEqual(['sameTarget', 'overkill'])
+    expect(together(position, ['Dragon Claw', 0], ['Flare Blitz', 1])).toEqual(['splitKo'])
+  })
+
+  it('knows what covers what', () => {
+    const position = at(
+      team(mon('Incineroar', ['Fake Out', 'Protect'], { firstTurn: true }), mon('Garchomp', ['Swords Dance', 'Protect', 'Earthquake'])),
+      team(mon('Snorlax', [], { slot: 'a' })),
+    )
+    expect(together(position, ['Fake Out'], ['Swords Dance'])).toEqual(['fakeOutCover'])
+    expect(together(position, ['Protect'], ['Protect'])).toEqual(['bothProtect'])
+    expect(together(position, ['Protect'], ['Earthquake'])).toEqual(['protectAndHit'])
+    expect(together(position, ['Fake Out'], ['Earthquake'])).toEqual(['spreadIntoPartner'])
   })
 })

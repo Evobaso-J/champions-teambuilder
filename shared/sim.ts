@@ -98,7 +98,8 @@ export const settings = {
   // (50.7% of 300) at about half the time per game. `few` alone loses to `all` (36.7% of 300).
   plan: { p1: 'few', p2: 'few' } as Record<'p1' | 'p2', 'none' | 'few' | 'all'>,
   policy: { p1: 'off', p2: 'off' } as Record<'p1' | 'p2', PolicyMode>,
-  guide: { p1: 'candidates', p2: 'candidates' } as Record<'p1' | 'p2', GuideMode>,
+  // `switch` is level with `candidates` in duels (50.2% of 1000, with the learned judge): kept because players do switch.
+  guide: { p1: 'switch', p2: 'switch' } as Record<'p1' | 'p2', GuideMode>,
   switchOdds: 0,
   depth: { p1: 2, p2: 2 } as Record<'p1' | 'p2', number>,
   tries: 3,

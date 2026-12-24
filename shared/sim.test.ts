@@ -108,7 +108,7 @@ describe('playGame', () => {
   }, 180_000)
 
   it('can let the model guide the planner, repeatably and without a refused choice', () => {
-    for (const guide of ['on', 'random'] as const) {
+    for (const guide of ['on', 'random', 'switch'] as const) {
       sim.settings.guide = { p1: guide, p2: guide }
       const results = [0, 1].map(i => playGame(field[i]!.members, field[i + 3]!.members, i))
       expect([0, 1].map(i => playGame(field[i]!.members, field[i + 3]!.members, i))).toEqual(results)
@@ -116,6 +116,18 @@ describe('playGame', () => {
     sim.settings.guide = { p1: 'off', p2: 'off' }
     expect(sim.refused).toEqual([])
   }, 180_000)
+
+  it('tells a benched Pokémon that was on the field from one that never was', () => {
+    const battle = new Battle({ formatid: FORMAT, seed: '1,2,3,4' })
+    const team = STRONG.map(m => ({ ...m, name: m.species, level: 50, gender: '', evs: m.sp }))
+    for (const seat of ['p1', 'p2'] as const) battle.setPlayer(seat, { name: seat, team: team as never })
+    battle.makeChoices('team 1234', 'team 1234')
+    battle.makeChoices('switch 3, move fakeout 1', 'default')
+    const side = battle.sides[0]!
+    const position = sim.positionOf(battle, side)
+    const isNew = sim.switchOptions(side, position).map(o => [o.switchTo!.base, !position.own.bench.includes(o.switchTo!)])
+    expect(Object.fromEntries(isNew)).toEqual({ Sneasler: false, Basculegion: true })
+  })
 
   it('sees in a live battle the position a replay of it shows', () => {
     const sheets = [

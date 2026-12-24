@@ -95,8 +95,9 @@ whatever order the workers finish in.
   and compares the two on held-out games (`.replays/policy-series.json`; the bot does not use it).
   When both Pokémon of a side pick by the model they pick as a pair (doubling into one foe, Fake Out
   to cover set-up...); `pnpm policy --pair` compares that with two separate picks on held-out turns.
-  `pnpm policy --switch` also learns when players switch out, as an experiment the bot does not use:
-  it writes `.replays/policy-switch.json`.
+  `pnpm policy --switch` also learns when players switch out: it writes `.replays/policy-switch.json`,
+  or with `--save` adds that model to `shared/policy.json` and each species' switch rate to
+  `shared/habits.json`, for `settings.guide = 'switch'`.
   The rows it reads from the replays are cached in `.replays/rows-*.bin` until the code, the data or
   the replays change; `--no-cache` computes them again.
 - `pnpm bring` learns from the cached games which two of six a player leads and which two wait behind them,
@@ -105,7 +106,9 @@ whatever order the workers finish in.
 - `models/` keeps the fitted models the bot does not play with yet, so a training run is not lost with the
   `.replays/` cache: `bring.json` (`pnpm bring`), `policy-switch.json` (`pnpm policy --switch`) and `policy-series-switch.json` (`pnpm policy --series --switch`).
 - `settings.guide` says how the planner uses that model: `candidates` (the default) also tries the likeliest
-  moves together, `opponent` supposes both sides play the likeliest one while looking ahead, `on` does both.
+  moves together, `opponent` supposes both sides play the likeliest one while looking ahead, `on` does both,
+  `switch` is `candidates` plus, per Pokémon, the switch the switch model finds likeliest (off by default;
+  `settings.switchOdds` offers it only above that p(switch)).
   Measure with `pnpm duel 30 few all --guide=candidates,off` (plan and guide per side).
 - `shared/baseline.json` holds each top team's win rate against the others with this bot.
 - The bot is not validated: on an earlier field of 20 ladder teams its win rates did not follow
@@ -124,10 +127,10 @@ whatever order the workers finish in.
 
 1. Change `scripts/regulation.mjs`.
 2. Run `pnpm replays`, `pnpm meta`, `pnpm spreads`, `pnpm playbook` and `pnpm learnsets`.
-3. Once it has enough games, run `pnpm policy --pair --save`. Run `pnpm bring`.
+3. Once it has enough games, run `pnpm policy --pair --save` and `pnpm policy --switch --save`. Run `pnpm bring`.
 
 The general weights in `shared/policy.json` carry over: they stay as the starting model until that
-refit, which also rebuilds `shared/habits.json`.
+refit, which also rebuilds the rates in `shared/habits.json`.
 
 ## AI advice
 

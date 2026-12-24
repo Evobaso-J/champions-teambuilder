@@ -1,9 +1,11 @@
 // Is one way of planning stronger than another? Every field team plays itself, one side on plan A
 // and the other on plan B, alternating seats. Above 50% means A wins more with the same team.
 // With --policy=<A>,<B> the sides differ in who picks the moves instead (off, sample or best), on plan A and plan B (plan A when B is left out).
-// With --guide=<A>,<B> they differ in how the planner uses the model (off, candidates, opponent, on or random), likewise.
+// With --guide=<A>,<B> they differ in how the planner uses the model (off, candidates, opponent, on, random or switch), likewise.
+// With --switch-odds=<p> a side on `switch` tries a switch only when the model's p(switch) is at least p.
+// With --depth=<A>,<B> the sides' planners play that many turns ahead (B as A when left out).
 // With --weights=<fileA>,<fileB> they differ in the weights `standing()` judges a position by (a file from pnpm train; empty for shared/weights.json).
-// Usage: pnpm duel [gamesPerTeam=20] [planA=all] [planB=none] [tries] [--policy=best,off] [--guide=on,off] [--weights=a.json,] [--workers=N]   (plans: none, few or all)
+// Usage: pnpm duel [gamesPerTeam=20] [planA=all] [planB=none] [tries] [--policy=best,off] [--guide=on,off] [--switch-odds=0.1] [--depth=4,2] [--weights=a.json,] [--workers=N]   (plans: none, few or all)
 import { readFileSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
 import { fileURLToPath } from 'node:url'
@@ -20,8 +22,10 @@ const argv = process.argv.slice(2).filter(a => a !== '--child')
 const flag = argv.find(a => a.startsWith('--policy='))
 const guide = argv.find(a => a.startsWith('--guide='))
 const workersFlag = argv.find(a => a.startsWith('--workers='))
+const oddsFlag = argv.find(a => a.startsWith('--switch-odds='))
+const depthFlag = argv.find(a => a.startsWith('--depth='))
 const weightsFlag = argv.find(a => a.startsWith('--weights='))
-const args = argv.filter(a => a !== flag && a !== guide && a !== workersFlag && a !== weightsFlag)
+const args = argv.filter(a => a !== flag && a !== guide && a !== workersFlag && a !== oddsFlag && a !== depthFlag && a !== weightsFlag)
 const [weightsA, weightsB] = (weightsFlag?.slice('--weights='.length).split(',') ?? [])
   .map(file => (file ? JSON.parse(readFileSync(file, 'utf8')) as typeof settings.weights : undefined))
 const [policyA = 'off', policyB = 'off'] = (flag?.slice('--policy='.length).split(',') ?? []) as PolicyMode[]
@@ -31,12 +35,15 @@ type Mode = 'none' | 'few' | 'all'
 const A = (args[1] ?? 'all') as Mode
 const B = (args[2] ?? (flag || guide ? A : 'none')) as Mode
 settings.tries = Number(args[3] ?? settings.tries)
+settings.switchOdds = Number(oddsFlag?.split('=')[1] ?? settings.switchOdds)
+const [depthA = settings.depth.p1, depthB = depthA] = depthFlag?.split('=')[1]!.split(',').map(Number) ?? []
 
 /** One game, won or lost by side A. */
 function run({ team, g }: Job): Done {
   const first = g % 2 === 0
   settings.plan = first ? { p1: A, p2: B } : { p1: B, p2: A }
   settings.policy = first ? { p1: policyA, p2: policyB } : { p1: policyB, p2: policyA }
+  settings.depth = first ? { p1: depthA, p2: depthB } : { p1: depthB, p2: depthA }
   settings.guide = first ? { p1: guideA, p2: guideB } : { p1: guideB, p2: guideA }
   settings.weightsBy = first ? { p1: weightsA, p2: weightsB } : { p1: weightsB, p2: weightsA }
   const before = refused.length

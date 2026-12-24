@@ -184,6 +184,20 @@ describe('playGame', () => {
     expect(sim.damage(battle, gengar!, aegislash!, 'shadowball')).toBeGreaterThan(0)
   })
 
+  it('rates Last Respects and Supreme Overlord higher for every ally that has fainted', () => {
+    const set = (species: string, ability: string, moves: string[]) =>
+      ({ name: species, species, item: '', ability, nature: 'Hardy', moves, level: 50, gender: '', evs: {}, ivs: {} })
+    const battle = new Battle({ formatid: 'championsdoubles' as ID })
+    battle.setPlayer('p1', { name: 'a', team: [set('Basculegion', 'Adaptability', ['lastrespects']), set('Kingambit', 'Supreme Overlord', ['ironhead'])] as never })
+    battle.setPlayer('p2', { name: 'b', team: [set('Incineroar', 'Blaze', ['flareblitz'])] as never })
+    const [basculegion, kingambit] = battle.sides[0]!.pokemon
+    const target = battle.sides[1]!.pokemon[0]!
+    const before = [sim.damage(battle, basculegion!, target, 'lastrespects'), sim.damage(battle, kingambit!, target, 'ironhead')]
+    battle.sides[0]!.totalFainted = 2
+    expect(sim.damage(battle, basculegion!, target, 'lastrespects')).toBeGreaterThan(2.5 * before[0]!)
+    expect(sim.damage(battle, kingambit!, target, 'ironhead')).toBeGreaterThan(1.15 * before[1]!)
+  })
+
   it('needs a move on every member', () => {
     expect(playable(STRONG)).toBe(true)
     expect(playable([{ ...STRONG[0]!, moves: [] }])).toBe(false)

@@ -64,7 +64,8 @@ describe('playGame', () => {
     for (let seed = 0; seed < 100; seed++) wins += playGame(STRONG, STRONG, seed)
     expect(wins / 100).toBeGreaterThan(0.34)
     expect(wins / 100).toBeLessThan(0.66)
-  }, 180_000)
+  // Slow on the CI machine since the planner also tries switches.
+  }, 600_000)
 
   it('makes the stronger team win', () => {
     let wins = 0

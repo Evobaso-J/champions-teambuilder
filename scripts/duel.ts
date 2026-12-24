@@ -3,7 +3,8 @@
 // With --policy=<A>,<B> the sides differ in who picks the moves instead (off, sample or best), on plan A and plan B (plan A when B is left out).
 // With --guide=<A>,<B> they differ in how the planner uses the model (off, candidates, opponent, on, random or switch), likewise.
 // With --switch-odds=<p> a side on `switch` tries a switch only when the model's p(switch) is at least p.
-// Usage: pnpm duel [gamesPerTeam=20] [planA=all] [planB=none] [tries] [--policy=best,off] [--guide=on,off] [--switch-odds=0.1] [--workers=N]   (plans: none, few or all)
+// With --depth=<A>,<B> the sides' planners play that many turns ahead (B as A when left out).
+// Usage: pnpm duel [gamesPerTeam=20] [planA=all] [planB=none] [tries] [--policy=best,off] [--guide=on,off] [--switch-odds=0.1] [--depth=4,2] [--workers=N]   (plans: none, few or all)
 import { availableParallelism } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { field } from '../shared/field'
@@ -20,7 +21,8 @@ const flag = argv.find(a => a.startsWith('--policy='))
 const guide = argv.find(a => a.startsWith('--guide='))
 const workersFlag = argv.find(a => a.startsWith('--workers='))
 const oddsFlag = argv.find(a => a.startsWith('--switch-odds='))
-const args = argv.filter(a => a !== flag && a !== guide && a !== workersFlag && a !== oddsFlag)
+const depthFlag = argv.find(a => a.startsWith('--depth='))
+const args = argv.filter(a => a !== flag && a !== guide && a !== workersFlag && a !== oddsFlag && a !== depthFlag)
 const [policyA = 'off', policyB = 'off'] = (flag?.slice('--policy='.length).split(',') ?? []) as PolicyMode[]
 const [guideA = 'off', guideB = 'off'] = (guide?.slice('--guide='.length).split(',') ?? []) as GuideMode[]
 const GAMES = Number(args[0] ?? 20)
@@ -29,12 +31,14 @@ const A = (args[1] ?? 'all') as Mode
 const B = (args[2] ?? (flag || guide ? A : 'none')) as Mode
 settings.tries = Number(args[3] ?? settings.tries)
 settings.switchOdds = Number(oddsFlag?.split('=')[1] ?? settings.switchOdds)
+const [depthA = settings.depth.p1, depthB = depthA] = depthFlag?.split('=')[1]!.split(',').map(Number) ?? []
 
 /** One game, won or lost by side A. */
 function run({ team, g }: Job): Done {
   const first = g % 2 === 0
   settings.plan = first ? { p1: A, p2: B } : { p1: B, p2: A }
   settings.policy = first ? { p1: policyA, p2: policyB } : { p1: policyB, p2: policyA }
+  settings.depth = first ? { p1: depthA, p2: depthB } : { p1: depthB, p2: depthA }
   settings.guide = first ? { p1: guideA, p2: guideB } : { p1: guideB, p2: guideA }
   const before = refused.length
   const start = Date.now()

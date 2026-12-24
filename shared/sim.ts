@@ -90,7 +90,7 @@ export type GuideMode = 'off' | 'candidates' | 'opponent' | 'on' | 'random' | 's
  * `random`: as `candidates` with the three moves drawn blind, a control to measure what the model adds.
  * `switch`: as `candidates`, and per slot it also tries switching to the Pokémon the switch model finds likeliest.
  * `switchOdds`: `switch` offers that only when the model's p(switch) for the slot is at least this.
- * `depth` is how many turns the planner plays ahead, `tries` how often it tries each option with different luck.
+ * `depth` per side is how many turns the planner plays ahead, `tries` how often it tries each option with different luck.
  */
 export const settings = {
   playbook: true,
@@ -100,7 +100,7 @@ export const settings = {
   policy: { p1: 'off', p2: 'off' } as Record<'p1' | 'p2', PolicyMode>,
   guide: { p1: 'candidates', p2: 'candidates' } as Record<'p1' | 'p2', GuideMode>,
   switchOdds: 0,
-  depth: 2,
+  depth: { p1: 2, p2: 2 } as Record<'p1' | 'p2', number>,
   tries: 3,
   /** What each term of `standing()` is worth, in HP bars. */
   weights: weightsJson as Weights,
@@ -539,7 +539,7 @@ function tryOut(battle: Battle, side: Side, state: ReturnType<Battle['toJSON']>,
     // Different luck per try, the same for every option so they are compared fairly.
     for (let i = 0; i < attempt * 7; i++) copy.prng.random()
     const me = copy.sides[side.n]!
-    const target = copy.turn + settings.depth
+    const target = copy.turn + settings.depth[side.id as 'p1' | 'p2']
     let first = true
     for (let step = 0; !copy.ended && copy.turn < target && step < 12; step++) {
       advance(copy, s => (first && s === me && !(s.activeRequest as { forceSwitch?: unknown }).forceSwitch ? option : choose(copy, s, vary)))

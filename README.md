@@ -73,15 +73,19 @@ whatever order the workers finish in.
 - A second planner (`settings.plan = 'all'`) tries every usable move at every sensible target
   plus one switch per slot, so the simulator shows it what each move does. Against the default
   planner it won 63% of 300 games, at about twice the cost.
-- The site plays on the four-option planner with `settings.guide = 'candidates'`: the planner also tries
-  the learned model's three likeliest moves per Pokémon, in every combination. It is level with the
+- The site plays on the four-option planner with `settings.guide = 'switch'`: the planner also tries
+  the learned model's three likeliest moves per Pokémon, in every combination, and per Pokémon the switch
+  the switch model finds likeliest. Without the switch it is level with the
   second planner (50.7% of 300 games, margin 6 points) in about half the time per game.
   `shared/baseline.json` was computed with the four-option planner and is no longer shown.
-- A position is scored on HP and Pokémon left, stat stages, status conditions (a burn on a
-  physical attacker counted apart), how many pairs on the field move first, Tailwind, screens
-  and Trick Room. The replay reader only knows base Speed, the simulator the real one. The weights are in `shared/weights.json`, hand-set. `pnpm train` fits them on
-  who won the cached games and writes a candidate to `.replays/weights.json`; try it with
-  `pnpm validate --weights=.replays/weights.json` before adopting it.
+- A position is scored on HP and Pokémon left (and apart: the HP on the field, the healthiest Pokémon,
+  being down to the last one), stat stages, status conditions (a burn on a physical attacker counted
+  apart), how many pairs on the field move first or hit with a super effective or resisted own type,
+  Tailwind, screens and Trick Room. The replay reader only knows base Speed, the simulator the real one.
+  The weights are in `shared/weights.json`, fitted by `pnpm train` on who won the cached games
+  (72.2% of held-out positions called right; 70.4% with the earlier hand-set weights). It writes a
+  candidate to `.replays/weights.json`; compare it with `pnpm duel 100 few few --guide=candidates,candidates --weights=.replays/weights.json,`
+  before adopting it with `--out=shared/weights.json`.
 - `pnpm policy` learns from the cached games which move a player picks given the position (partner,
   foes, HP, speed order, field) and reports, on held-out games, how often it guesses the pick and
   what each feature weighs. `pnpm policy --save` writes the weights to `shared/policy.json` and each
@@ -92,8 +96,9 @@ whatever order the workers finish in.
   and compares the two on held-out games (`.replays/policy-series.json`; the bot does not use it).
   When both Pokémon of a side pick by the model they pick as a pair (doubling into one foe, Fake Out
   to cover set-up...); `pnpm policy --pair` compares that with two separate picks on held-out turns.
-  `pnpm policy --switch` also learns when players switch out, as an experiment the bot does not use:
-  it writes `.replays/policy-switch.json`.
+  `pnpm policy --switch` also learns when players switch out: it writes `.replays/policy-switch.json`,
+  or with `--save` adds that model to `shared/policy.json` and each species' switch rate to
+  `shared/habits.json`, for `settings.guide = 'switch'`.
   The rows it reads from the replays are cached in `.replays/rows-*.bin` until the code, the data or
   the replays change; `--no-cache` computes them again.
 - `pnpm bring` learns from the cached games which two of six a player leads and which two wait behind them,
@@ -101,8 +106,10 @@ whatever order the workers finish in.
   guesses them. The bot does not use it yet.
 - `models/` keeps the fitted models the bot does not play with yet, so a training run is not lost with the
   `.replays/` cache: `bring.json` (`pnpm bring`), `policy-switch.json` (`pnpm policy --switch`) and `policy-series-switch.json` (`pnpm policy --series --switch`).
-- `settings.guide` says how the planner uses that model: `candidates` (the default) also tries the likeliest
-  moves together, `opponent` supposes both sides play the likeliest one while looking ahead, `on` does both.
+- `settings.guide` says how the planner uses that model: `candidates` also tries the likeliest
+  moves together, `opponent` supposes both sides play the likeliest one while looking ahead, `on` does both,
+  `switch` is `candidates` plus, per Pokémon, the switch the switch model finds likeliest (the default;
+  `settings.switchOdds` offers it only above that p(switch)).
   Measure with `pnpm duel 30 few all --guide=candidates,off` (plan and guide per side).
 - `shared/baseline.json` holds each top team's win rate against the others with this bot.
 - The bot is not validated: on an earlier field of 20 ladder teams its win rates did not follow
@@ -121,10 +128,10 @@ whatever order the workers finish in.
 
 1. Change `scripts/regulation.mjs`.
 2. Run `pnpm replays`, `pnpm meta`, `pnpm spreads`, `pnpm playbook` and `pnpm learnsets`.
-3. Once it has enough games, run `pnpm policy --pair --save`. Run `pnpm bring`.
+3. Once it has enough games, run `pnpm policy --pair --save` and `pnpm policy --switch --save`. Run `pnpm bring`.
 
 The general weights in `shared/policy.json` carry over: they stay as the starting model until that
-refit, which also rebuilds `shared/habits.json`.
+refit, which also rebuilds the rates in `shared/habits.json`.
 
 ## AI advice
 

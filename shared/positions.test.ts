@@ -24,10 +24,11 @@ describe('readPositions', () => {
     const { winner, turns } = readPositions(LOG)!
     expect(winner).toBe('p1')
     expect(turns).toHaveLength(3)
-    expect(turns[1]!.p1).toEqual({ ...noFeatures(), alive: 4, hp: 4, offence: 2, tailwind: 1, first: 4 })
-    expect(turns[1]!.p2).toEqual({ ...noFeatures(), alive: 4, hp: 3.4, brnPhysical: 1 })
+    expect(turns[1]!.p1).toEqual({ ...noFeatures(), alive: 4, hp: 4, offence: 2, tailwind: 1, first: 4, onField: 2, activeHp: 2, bestHp: 1, matchup: 1 })
+    expect(turns[1]!.p2).toEqual({ ...noFeatures(), alive: 4, hp: 3.4, brnPhysical: 1, onField: 2, activeHp: 1.4, bestHp: 1, matchup: 1 })
     // Snorlax fainted, the burnt Incineroar is on the bench; Trick Room helps the slower side.
-    expect(turns[2]!.p2).toEqual({ ...noFeatures(), alive: 3, hp: 2.4, brnPhysical: 1, trickRoom: 1, first: 2 })
+    // Torkoal's Fire is super effective on Whimsicott and resisted by Garchomp.
+    expect(turns[2]!.p2).toEqual({ ...noFeatures(), alive: 3, hp: 2.4, brnPhysical: 1, trickRoom: 1, first: 2, onField: 1, activeHp: 1, bestHp: 1, matchup: 1, resisted: 1 })
     expect(vector(turns[2]!.p2)).toContain(-1)
   })
 

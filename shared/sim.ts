@@ -2,7 +2,7 @@
 // Both sides are driven by the same bot, so a win rate compares teams, not players. The bot
 // weighs damage against what real players do with each Pokémon (shared/playbook.json), or, when
 // asked to, picks moves with the model of shared/policy.ts (shared/policy.json,
-// with this regulation's pick rates in shared/habits.json).
+// with this regulation's pick and switch rates in shared/habits.json).
 // This file pulls in the whole simulator: load it with a dynamic import.
 // The rule takes policy.json for policy.ts, and its fix would merge the two imports.
 /* eslint-disable import/no-duplicates */
@@ -11,10 +11,10 @@ import type { PRNGSeed } from '@pkmn/sim'
 import { Field, Move, Pokemon, calculate, toID } from '@smogon/calc'
 import { gen } from './dex'
 import type { Member } from './dex'
-import { FEATURES, noFeatures, outspeeds, statusFeature, vector } from './positions'
+import { FEATURES, edge, noFeatures, outspeeds, statusFeature, vector } from './positions'
 import type { Features, Weights } from './positions'
-import { barred, features as optionFeatures, moveOptions, pairFeatures } from './policy'
-import type { Active, Habits as PickRates, Half, PairFeature, PolicyFeature, Position, Team } from './policy'
+import { barred, features as optionFeatures, moveOptions, pairFeatures, switchFeatures } from './policy'
+import type { Active, Habits as PickRates, Half, Option, PairFeature, PolicyFeature, Position, SwitchFeature, Team } from './policy'
 import { FORMAT, SINGLE_TARGET, dex, TERRAIN, WEATHER, calcName } from './showdown'
 import weightsJson from './weights.json'
 import playbookJson from './playbook.json'
@@ -70,12 +70,16 @@ const model = policyJson as unknown as {
   weights: Record<PolicyFeature, number>
   /** For two Pokémon picking together: their own weights and what the pair does. */
   pair: { weights: Record<PolicyFeature, number>, together: Record<PairFeature, number> }
+  /** The model with switches among the options, written by `pnpm policy --switch --save`. */
+  switch: { weights: Record<PolicyFeature | SwitchFeature, number> }
 }
 /** How often each species picks each move, as the model counted it in this regulation. */
 const pickRates: PickRates = habitsJson.habits
+/** How often each species switches out, as `switchFeatures` reads it. */
+const switchRates: Record<string, number> = habitsJson.switchHabits
 /** `off`: the bot's own rules. `best`: the model's likeliest option. `sample`: one drawn with the model's odds. */
 export type PolicyMode = 'off' | 'sample' | 'best'
-export type GuideMode = 'off' | 'candidates' | 'opponent' | 'on' | 'random'
+export type GuideMode = 'off' | 'candidates' | 'opponent' | 'on' | 'random' | 'switch'
 /**
  * Switches to measure what each part of the bot changes.
  * `playbook` off: it plays on damage alone. `plan` per side: `none` plays on habits without looking
@@ -84,7 +88,9 @@ export type GuideMode = 'off' | 'candidates' | 'opponent' | 'on' | 'random'
  * `guide` per side: where the planner asks the model. `candidates`: it also tries the likeliest moves together.
  * `opponent`: it supposes both sides play the likeliest move while it looks ahead. `on`: both.
  * `random`: as `candidates` with the three moves drawn blind, a control to measure what the model adds.
- * `depth` is how many turns the planner plays ahead, `tries` how often it tries each option with different luck.
+ * `switch`: as `candidates`, and per slot it also tries switching to the Pokémon the switch model finds likeliest.
+ * `switchOdds`: `switch` offers that only when the model's p(switch) for the slot is at least this.
+ * `depth` per side is how many turns the planner plays ahead, `tries` how often it tries each option with different luck.
  */
 export const settings = {
   playbook: true,
@@ -92,11 +98,15 @@ export const settings = {
   // (50.7% of 300) at about half the time per game. `few` alone loses to `all` (36.7% of 300).
   plan: { p1: 'few', p2: 'few' } as Record<'p1' | 'p2', 'none' | 'few' | 'all'>,
   policy: { p1: 'off', p2: 'off' } as Record<'p1' | 'p2', PolicyMode>,
-  guide: { p1: 'candidates', p2: 'candidates' } as Record<'p1' | 'p2', GuideMode>,
-  depth: 2,
+  // `switch` is level with `candidates` in duels (50.2% of 1000, with the learned judge): kept because players do switch.
+  guide: { p1: 'switch', p2: 'switch' } as Record<'p1' | 'p2', GuideMode>,
+  switchOdds: 0,
+  depth: { p1: 2, p2: 2 } as Record<'p1' | 'p2', number>,
   tries: 3,
   /** What each term of `standing()` is worth, in HP bars. */
   weights: weightsJson as Weights,
+  /** Other weights for one side only, to duel two judges. */
+  weightsBy: {} as Partial<Record<'p1' | 'p2', Weights>>,
 }
 
 const habits = (p: Sim) => (settings.playbook ? playbook.species[p.set.species] : undefined)
@@ -151,9 +161,9 @@ interface ActiveRequest {
   maybeTrapped?: boolean
 }
 
-/** The position `side` sees, as shared/policy.ts reads it from a replay: only Pokémon already shown are on the bench. */
-export function positionOf(battle: Battle, side: Side): Position {
-  const mon = (p: Sim, slot: string): Active => ({
+/** A Pokémon of the battle as shared/policy.ts reads one; `slot` is '' on the bench. */
+function activeOf(p: Sim, slot: string): Active {
+  return {
     // The base forme changes only for good (Mega, Palafin), which is what a replay shows as the species.
     species: p.baseSpecies.name,
     base: p.set.species,
@@ -183,10 +193,14 @@ export function positionOf(battle: Battle, side: Side): Position {
     fakedOut: p.lastMove?.id === 'fakeout' && p.activeMoveActions === 1,
     // The simulator forgets it on a switch.
     last: p.lastMove?.id ?? '',
-  })
+  }
+}
+
+/** The position `side` sees, as shared/policy.ts reads it from a replay: only Pokémon already shown are on the bench. */
+export function positionOf(battle: Battle, side: Side): Position {
   const team = (s: Side): Team => ({
-    active: s.active.flatMap((p, i) => (p && !p.fainted ? [mon(p, 'ab'[i]!)] : [])),
-    bench: alive(s.pokemon).filter(p => !p.isActive && p.previouslySwitchedIn).map(p => mon(p, '')),
+    active: s.active.flatMap((p, i) => (p && !p.fainted ? [activeOf(p, 'ab'[i]!)] : [])),
+    bench: alive(s.pokemon).filter(p => !p.isActive && p.previouslySwitchedIn).map(p => activeOf(p, '')),
     conditions: new Set(Object.keys(s.sideConditions)),
     megaUsed: s.pokemon.some(p => p.baseSpecies.isMega),
     fainted: s.pokemon.filter(p => p.fainted).length,
@@ -280,6 +294,37 @@ function modelChoices(battle: Battle, side: Side, req: ActiveRequest[], usual: s
     joint = joint.flatMap(j => options.map(o => ({ parts: [...j.parts, o.choice], score: j.score + o.score })))
   })
   return joint.sort((a, b) => b.score - a.score).map(j => j.parts.join(', '))
+}
+
+/**
+ * The switches the model weighs for `side`: every Pokémon it has waiting, not only those already shown.
+ * One that was on the field is the object in `position.own.bench`: that is how `switchInNew` tells them apart.
+ */
+export function switchOptions(side: Side, position: Position): Option[] {
+  return alive(side.pokemon).filter(p => !p.isActive)
+    .map(p => ({ move: '', switchTo: position.own.bench.find(a => a.base === p.set.species) ?? activeOf(p, '') }))
+}
+
+/** The planner's extra switches: per slot that `usual` has moving, the model's likeliest incoming Pokémon. */
+function switchChoices(battle: Battle, side: Side, req: ActiveRequest[], usual: string): string[] {
+  const parts = usual.split(', ')
+  const position = positionOf(battle, side)
+  const incoming = switchOptions(side, position)
+  if (!incoming.length) return []
+  return parts.flatMap((part, i) => {
+    if (!part.startsWith('move ') || req[i]!.trapped || req[i]!.maybeTrapped) return []
+    const actor = position.own.active.find(a => a.slot === 'ab'[i])!
+    // The rows of scripts/policy-rows.ts: what a move or a switch does not have is 0.
+    const odds = (x: Partial<typeof model.switch.weights>) => Math.exp(weigh(x as typeof model.switch.weights, model.switch.weights))
+    const stay = moveOptions(position, actor).reduce((sum, o) => sum + odds(optionFeatures(position, actor, o, pickRates)), 0)
+    const switches = incoming.map(o => ({ o, odds: odds(switchFeatures(position, actor, o, switchRates)) }))
+    const leave = switches.reduce((sum, s) => sum + s.odds, 0)
+    if (leave / (stay + leave) < settings.switchOdds) return []
+    const { base } = switches.reduce((a, b) => (b.odds > a.odds ? b : a)).o.switchTo!
+    const choice = `switch ${side.pokemon.findIndex(p => p.set.species === base) + 1}`
+    // Two Pokémon cannot switch to the same teammate.
+    return parts.includes(choice) ? [] : [parts.map((p, k) => (k === i ? choice : p)).join(', ')]
+  })
 }
 
 /** Picks one move for an active Pokémon. `planned` holds the damage its partner already aimed at each foe. */
@@ -468,12 +513,21 @@ function features(battle: Battle, s: Side): Features {
     // Stages only last while the Pokémon stays in, and matter most on the stat it attacks with.
     if (p.isActive) {
       // The simulator's own order: stages, Tailwind, paralysis, abilities and items, negated under Trick Room.
-      for (const t of alive(s.foe.active)) f.first += outspeeds(p.getActionSpeed(), t.getActionSpeed())
+      f.onField++
+      f.activeHp += p.hp / p.maxhp
+      for (const t of alive(s.foe.active)) {
+        f.first += outspeeds(p.getActionSpeed(), t.getActionSpeed())
+        const hit = edge(p.types, t.types)
+        f.matchup += Number(hit > 0)
+        f.resisted += Number(hit < 0)
+      }
       f.offence += Math.max(p.boosts.atk, p.boosts.spa)
       f.speed += p.boosts.spe
       f.bulk += p.boosts.def + p.boosts.spd
     }
   }
+  f.alone = Number(f.alive === 1)
+  f.bestHp = Math.max(0, ...alive(s.pokemon).map(p => p.hp / p.maxhp))
   if (s.sideConditions.tailwind) f.tailwind = 1
   f.screen = ['reflect', 'lightscreen', 'auroraveil'].filter(screen => s.sideConditions[screen]).length
   // Trick Room helps the slower team.
@@ -483,8 +537,10 @@ function features(battle: Battle, s: Side): Features {
 
 /** How good the position is for `side`, in HP bars: the result when the game is over, otherwise its features against the foe's. */
 function standing(battle: Battle, side: Side): number {
-  if (battle.ended) return battle.winner === side.name ? 10 : battle.winner ? -10 : 0
-  const value = (s: Side) => vector(features(battle, s)).reduce((sum, n, i) => sum + n * settings.weights[FEATURES[i]!], 0)
+  // A win is worth more than any position: the learned weights can rate a lead at about 11.
+  if (battle.ended) return battle.winner === side.name ? 20 : battle.winner ? -20 : 0
+  const weights = settings.weightsBy[side.id as 'p1' | 'p2'] ?? settings.weights
+  const value = (s: Side) => vector(features(battle, s)).reduce((sum, n, i) => sum + n * weights[FEATURES[i]!], 0)
   return value(side) - value(side.foe)
 }
 
@@ -499,7 +555,7 @@ function tryOut(battle: Battle, side: Side, state: ReturnType<Battle['toJSON']>,
     // Different luck per try, the same for every option so they are compared fairly.
     for (let i = 0; i < attempt * 7; i++) copy.prng.random()
     const me = copy.sides[side.n]!
-    const target = copy.turn + settings.depth
+    const target = copy.turn + settings.depth[side.id as 'p1' | 'p2']
     let first = true
     for (let step = 0; !copy.ended && copy.turn < target && step < 12; step++) {
       advance(copy, s => (first && s === me && !(s.activeRequest as { forceSwitch?: unknown }).forceSwitch ? option : choose(copy, s, vary)))
@@ -566,9 +622,10 @@ function plan(battle: Battle, side: Side, mode: 'few' | 'all'): string {
   }
   const best = (options: string[]) => options.reduce((a, b) => (score(b) > score(a) ? b : a), usual)
   const guide = settings.guide[side.id as 'p1' | 'p2']
-  const guided = ['candidates', 'on', 'random'].includes(guide)
+  const guided = ['candidates', 'on', 'random', 'switch'].includes(guide)
     ? modelChoices(battle, side, req.active, usual, guide === 'random')
     : []
+  if (guide === 'switch') guided.push(...switchChoices(battle, side, req.active, usual))
   if (mode === 'few') {
     return best([choose(battle, side, { attacksOnly: true }), choose(battle, side, { protect: 0 }), choose(battle, side, { protect: 1 }), ...guided])
   }

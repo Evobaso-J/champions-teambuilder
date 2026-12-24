@@ -1,11 +1,11 @@
 // Learns the weights of a position from real games: a logistic regression on who won, over the
 // position at the start of every turn of the cached bo3 replays (pnpm replays).
-// Writes a candidate to .replays/weights.json; shared/weights.json is not touched.
+// Writes a candidate to .replays/weights.json, or to the file the bot plays with: --out=shared/weights.json.
 // Usage: pnpm train [--out=file.json]
 import { writeFileSync } from 'node:fs'
 import { FEATURES, readPositions, vector } from '../shared/positions'
 import type { Weights } from '../shared/positions'
-import handSet from '../shared/weights.json'
+import current from '../shared/weights.json'
 import { dot, heldOut, invert } from './fit'
 import { BO3 } from './regulation.mjs'
 import { readReplays } from './replays.mjs'
@@ -78,13 +78,13 @@ if (hp <= 0) throw new Error(`HP got a weight of ${hp}: no unit to rescale by`)
 
 const seen = FEATURES.map((_, i) => train.filter(s => s.x[i] !== 0).length)
 const learned = Object.fromEntries(FEATURES.map((name, i) =>
-  [name, seen[i]! < ENOUGH ? handSet[name] : Math.round(w[i]! / hp * 1000) / 1000])) as Weights
+  [name, seen[i]! < ENOUGH ? current[name] : Math.round(w[i]! / hp * 1000) / 1000])) as Weights
 
 console.table(Object.fromEntries(FEATURES.map((name, i) =>
-  [name, { 'hand-set': handSet[name], 'learned': learned[name], '± se': seen[i]! < ENOUGH ? '' : Math.round(errors[i]! / hp * 1000) / 1000, 'positions': seen[i], 'note': seen[i]! < ENOUGH ? 'kept hand-set' : '' }])))
+  [name, { 'current': current[name], 'learned': learned[name], '± se': seen[i]! < ENOUGH ? '' : Math.round(errors[i]! / hp * 1000) / 1000, 'positions': seen[i], 'note': seen[i]! < ENOUGH ? 'kept current' : '' }])))
 
 // Both sets of weights are judged the same way: only their scale is fitted, on the training games.
-for (const [label, weights] of [['hand-set', handSet], ['learned', learned]] as const) {
+for (const [label, weights] of [['current', current], ['learned', learned]] as const) {
   const score = ({ x, y }: Sample): Sample => ({ x: [dot(x, FEATURES.map(k => weights[k]))], y })
   const scale = fit(train.map(score)).w
   let loss = 0

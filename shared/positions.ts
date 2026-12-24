@@ -22,6 +22,13 @@ export const statusFeature = (status: string, base?: { atk: number, spa: number 
 /** One pair's share of `first`: 1 when the first action speed is the higher one, half on a tie. */
 export const outspeeds = (mine: number, theirs: number) => (mine > theirs ? 1 : mine === theirs ? 0.5 : 0)
 
+/** How one active Pokémon's own types hit another: 1 when its better type is super effective, -1 when both are resisted, else 0. */
+export function edge(mine: readonly string[], theirs: readonly string[]) {
+  if (!mine.length) return 0
+  const best = Math.max(...mine.map(type => theirs.reduce((x, t) => x * (gen.types.get(toID(type))?.effectiveness[t as 'Normal'] ?? 1), 1)))
+  return best > 1 ? 1 : best < 1 ? -1 : 0
+}
+
 export type Seat = 'p1' | 'p2'
 export interface Mon { species: string, hp: number, status: string, fainted: boolean, boosts: Record<string, number> }
 export interface Side { mons: Map<string, Mon>, slots: Record<string, string>, conditions: Set<string> }
@@ -36,6 +43,7 @@ function speed(side: Side) {
 }
 
 const baseStats = (m: Mon) => gen.species.get(toID(m.species))?.baseStats
+const types = (m: Mon) => gen.species.get(toID(m.species))?.types ?? []
 
 const active = (side: Side) => Object.values(side.slots).flatMap((nick) => {
   const m = side.mons.get(nick)
@@ -63,8 +71,17 @@ function count(side: Side, foe: Side, trickRoom: boolean): Features {
   }
   // Base Speed approximates the simulator's stat.
   const order = (s: Side, m: Mon) => actionSpeed(baseStats(m)?.spe ?? NaN, m.boosts.spe ?? 0, s.conditions.has('tailwind'), m.status === 'par', trickRoom)
+  f.alone = Number(f.alive === 1)
+  f.bestHp = Math.max(hidden ? 1 : 0, ...standing.map(m => m.hp))
   for (const m of active(side)) {
-    for (const t of active(foe)) f.first += outspeeds(order(side, m), order(foe, t))
+    f.onField++
+    f.activeHp += m.hp
+    for (const t of active(foe)) {
+      f.first += outspeeds(order(side, m), order(foe, t))
+      const hit = edge(types(m), types(t))
+      f.matchup += Number(hit > 0)
+      f.resisted += Number(hit < 0)
+    }
     const b = m.boosts
     f.offence += Math.max(b.atk ?? 0, b.spa ?? 0)
     f.speed += b.spe ?? 0

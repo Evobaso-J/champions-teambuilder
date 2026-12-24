@@ -89,6 +89,8 @@ export type GuideMode = 'off' | 'candidates' | 'opponent' | 'on' | 'random' | 's
  * `opponent`: it supposes both sides play the likeliest move while it looks ahead. `on`: both.
  * `random`: as `candidates` with the three moves drawn blind, a control to measure what the model adds.
  * `switch`: as `candidates`, and per slot it also tries switching to the Pokémon the switch model finds likeliest.
+ * `habits`: as `switch`, and it always tries the likeliest status move and never a second stalling move in a row.
+ * Closer to how people play (pnpm blunders) but not stronger: 48.1% of 1000 against `switch`.
  * `switchOdds`: `switch` offers that only when the model's p(switch) for the slot is at least this.
  * `depth` per side is how many turns the planner plays ahead, `tries` how often it tries each option with different luck.
  */
@@ -99,7 +101,7 @@ export const settings = {
   plan: { p1: 'few', p2: 'few' } as Record<'p1' | 'p2', 'none' | 'few' | 'all'>,
   policy: { p1: 'off', p2: 'off' } as Record<'p1' | 'p2', PolicyMode>,
   // `switch` is level with `candidates` in duels (50.2% of 1000, with the learned judge): kept because players do switch.
-  guide: { p1: 'habits', p2: 'habits' } as Record<'p1' | 'p2', GuideMode>,
+  guide: { p1: 'switch', p2: 'switch' } as Record<'p1' | 'p2', GuideMode>,
   switchOdds: 0,
   depth: { p1: 2, p2: 2 } as Record<'p1' | 'p2', number>,
   tries: 3,

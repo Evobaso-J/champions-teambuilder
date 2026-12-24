@@ -105,7 +105,7 @@ describe('features', () => {
       team(mon('Whimsicott', ['Protect'], { hp: 0.05, stalled: true })),
       team(mon('Incineroar', ['Flare Blitz'])),
     )
-    expect(fired(position, 'Protect')).toEqual({ priority: 1, protect: 1, protectDanger: 1, protectThreatened: 1, protectAgain: 1 })
+    expect(fired(position, 'Protect')).toEqual({ priority: 1, protect: 1, protectDanger: 1, protectThreatened: 1, protectAgain: 1, protectAgainThreatened: 1 })
   })
 
   it('tells useful speed control, set-up and healing from wasted ones', () => {

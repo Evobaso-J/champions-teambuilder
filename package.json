@@ -28,6 +28,7 @@
     "replays": "node scripts/replays.mjs",
     "spreads": "jiti scripts/spreads.mjs",
     "validate": "jiti scripts/validate.ts",
+    "ladder": "jiti scripts/ladder.ts",
     "train": "jiti scripts/train.ts",
     "policy": "NODE_OPTIONS=--max-old-space-size=14000 jiti scripts/policy.ts",
     "bring": "jiti scripts/bring.ts"

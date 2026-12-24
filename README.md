@@ -15,6 +15,7 @@ pnpm replays    # cache public Showdown replays in .replays/ (--bo3: best-of-thr
 pnpm playbook   # refresh shared/playbook.json: players' habits from those replays
 pnpm spreads    # nature and stat points from Pikalytics for species outside the meta, for validate
 pnpm validate   # how well simulated win rates predict real results (--compare=a.json,b.json: two runs)
+pnpm ladder     # does a team's simulated win rate against the field follow the rating its players reach
 pnpm train      # learn the position weights from those replays, into .replays/weights.json
 pnpm policy     # learn which move players pick in a position, into .replays/policy.json
 pnpm bring      # learn which two players lead and which two wait behind them, into .replays/bring.json
@@ -129,6 +130,17 @@ whatever order the workers finish in.
   Pokémon's role, and so are both for a Pokémon Pikalytics says nothing about.
   `pnpm validate --compare=a.json,b.json` compares two runs on the same matchups, with a 95%
   interval on each difference; a difference whose interval holds 0 is not yet told from noise.
+- One real game says little about a team: the same two players with the same teams see the earlier
+  winner win the next game 57% of the time, and the species on the two teams alone predict a winner as
+  well as the simulation does (AUC 0.555 on 4,137 held-out games). Ladder games also pair players of
+  like rating, so a team's win rate there is not a measure of it (two halves of its games agree 0.1).
+  The rating its players reach is steadier: `pnpm ladder` takes every team played by at least six rated
+  players (59 of them), plays it against the field as the site does and reports how its simulated win
+  rate follows their mean rating. Rank correlation, with 0.83 the most a perfect simulator could show:
+  0.07 for the bot on habits alone, 0.22 with the learned model picking the moves, 0.27 for the site's
+  bot (95% 0.00 to 0.52, 60 games a team); a plain table of how its species do in other teams reaches 0.43.
+  Mirror duels (`pnpm duel`) say which bot beats which, not which rates teams better: the planner wins
+  85% of them against the model alone and is only this much better here.
 - Run `pnpm baseline` after `pnpm meta` or after any change to the bot.
 
 ## When the regulation changes

@@ -110,7 +110,14 @@ whatever order the workers finish in.
   moves together, `opponent` supposes both sides play the likeliest one while looking ahead, `on` does both,
   `switch` is `candidates` plus, per Pokémon, the switch the switch model finds likeliest (the default;
   `settings.switchOdds` offers it only above that p(switch)).
+  `habits` is `switch` plus the likeliest status move always tried and no second stalling move in a row (off:
+  closer to people's habits, not stronger).
   Measure with `pnpm duel 30 few all --guide=candidates,off` (plan and guide per side).
+- `pnpm blunders` shows where the bot plays unlike people: it plays the matchups of real open-team-sheet
+  games and counts the same events in its logs and in the real ones (status moves, Protect and failed
+  Protects, switches, hits into Protect or an immunity, Pokémon knocked out before acting). On 300 matchups
+  the bot uses fewer status moves (6.4 against 10.1 per 100 Pokémon turns) and more Protect (14.6 against 11.1).
+  Its logs go to `.replays/bot-games.jsonl`.
 - `shared/baseline.json` holds each top team's win rate against the others with this bot.
 - The bot is not validated: on an earlier field of 20 ladder teams its win rates did not follow
   the teams' real results (rank correlation -0.16). The tab is marked experimental for that reason.

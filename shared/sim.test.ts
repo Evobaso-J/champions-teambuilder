@@ -109,7 +109,7 @@ describe('playGame', () => {
   }, 180_000)
 
   it('can let the model guide the planner, repeatably and without a refused choice', () => {
-    for (const guide of ['on', 'random', 'switch'] as const) {
+    for (const guide of ['on', 'random', 'switch', 'habits'] as const) {
       sim.settings.guide = { p1: guide, p2: guide }
       const results = [0, 1].map(i => playGame(field[i]!.members, field[i + 3]!.members, i))
       expect([0, 1].map(i => playGame(field[i]!.members, field[i + 3]!.members, i))).toEqual(results)

@@ -24,6 +24,7 @@
     "playbook": "node scripts/playbook.mjs",
     "fidelity": "jiti scripts/fidelity.ts",
     "duel": "jiti scripts/duel.ts",
+    "blunders": "jiti scripts/blunders.ts",
     "replays": "node scripts/replays.mjs",
     "spreads": "jiti scripts/spreads.mjs",
     "validate": "jiti scripts/validate.ts",

@@ -79,7 +79,7 @@ const pickRates: PickRates = habitsJson.habits
 const switchRates: Record<string, number> = habitsJson.switchHabits
 /** `off`: the bot's own rules. `best`: the model's likeliest option. `sample`: one drawn with the model's odds. */
 export type PolicyMode = 'off' | 'sample' | 'best'
-export type GuideMode = 'off' | 'candidates' | 'opponent' | 'on' | 'random' | 'switch'
+export type GuideMode = 'off' | 'candidates' | 'opponent' | 'on' | 'random' | 'switch' | 'habits'
 /**
  * Switches to measure what each part of the bot changes.
  * `playbook` off: it plays on damage alone. `plan` per side: `none` plays on habits without looking
@@ -99,7 +99,7 @@ export const settings = {
   plan: { p1: 'few', p2: 'few' } as Record<'p1' | 'p2', 'none' | 'few' | 'all'>,
   policy: { p1: 'off', p2: 'off' } as Record<'p1' | 'p2', PolicyMode>,
   // `switch` is level with `candidates` in duels (50.2% of 1000, with the learned judge): kept because players do switch.
-  guide: { p1: 'switch', p2: 'switch' } as Record<'p1' | 'p2', GuideMode>,
+  guide: { p1: 'habits', p2: 'habits' } as Record<'p1' | 'p2', GuideMode>,
   switchOdds: 0,
   depth: { p1: 2, p2: 2 } as Record<'p1' | 'p2', number>,
   tries: 3,
@@ -273,6 +273,25 @@ function policyChoice(i: number, pick: Candidate): string {
 function modelOptions(battle: Battle, side: Side, me: Sim, req: ActiveRequest): { choice: string, score: number }[] {
   const i = side.active.indexOf(me)
   return (policyOptions(battle, side, me, req) ?? []).map(c => ({ choice: policyChoice(i, c), score: weigh(c.x, model.weights) }))
+}
+
+/**
+ * The usual choice with one Pokémon using the status move the model finds likeliest instead. A status
+ * move pays off later than the planner looks, so it is rarely among the likeliest three: this way it is always tried.
+ */
+function statusChoices(battle: Battle, side: Side, req: ActiveRequest[], usual: string): string[] {
+  const parts = usual.split(', ')
+  return parts.flatMap((part, i) => {
+    if (!part.startsWith('move ')) return []
+    const status = (policyOptions(battle, side, side.active[i]!, req[i]!) ?? []).filter((c) => {
+      const move = dex.moves.get(c.option.move)
+      return move.category === 'Status' && !move.stallingMove
+    })
+    if (!status.length) return []
+    const top = status.reduce((a, b) => (weigh(b.x, model.weights) > weigh(a.x, model.weights) ? b : a))
+    const choice = policyChoice(i, top) + (part.endsWith(' mega') ? ' mega' : '')
+    return choice === part ? [] : [parts.map((p, k) => (k === i ? choice : p)).join(', ')]
+  })
 }
 
 /**
@@ -622,10 +641,18 @@ function plan(battle: Battle, side: Side, mode: 'few' | 'all'): string {
   }
   const best = (options: string[]) => options.reduce((a, b) => (score(b) > score(a) ? b : a), usual)
   const guide = settings.guide[side.id as 'p1' | 'p2']
-  const guided = ['candidates', 'on', 'random', 'switch'].includes(guide)
+  let guided = ['candidates', 'on', 'random', 'switch', 'habits'].includes(guide)
     ? modelChoices(battle, side, req.active, usual, guide === 'random')
     : []
-  if (guide === 'switch') guided.push(...switchChoices(battle, side, req.active, usual))
+  if (guide === 'habits') {
+    // A second stalling move in a row works one time in three: over a few tries it looks better than it is.
+    const again = (option: string) => option.split(', ').some((part, i) => {
+      const n = Number(part.match(/^move (\d)/)?.[1])
+      return n > 0 && !!side.active[i]?.volatiles.stall && !!dex.moves.get(req.active![i]!.moves[n - 1]!.id).stallingMove
+    })
+    guided = [...guided.filter(option => !again(option)), ...statusChoices(battle, side, req.active, usual)]
+  }
+  if (guide === 'switch' || guide === 'habits') guided.push(...switchChoices(battle, side, req.active, usual))
   if (mode === 'few') {
     return best([choose(battle, side, { attacksOnly: true }), choose(battle, side, { protect: 0 }), choose(battle, side, { protect: 1 }), ...guided])
   }

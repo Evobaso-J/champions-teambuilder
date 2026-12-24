@@ -426,6 +426,10 @@ export function features(position: Position, actor: Active, { move: name, target
     protectFirstKo: Number(stall && killers.length > 0
       && killers.every(({ f }) => outspeeds(order(actor, own), order(f, foe)) === 1 && knocksOut(f))),
     protectAgain: Number(stall && actor.stalled),
+    // A second stalling move in a row mostly fails, however much the danger that called for the first is still there.
+    protectAgainThreatened: Number(stall && actor.stalled && killers.length > 0),
+    // Stalling with the last Pokémon only delays.
+    protectLast: Number(stall && !partner && own.fainted >= 3),
     fakeOutFirst: Number(move.id === 'fakeout' && actor.firstTurn),
     fakeOutLate: Number(move.id === 'fakeout' && !actor.firstTurn),
     tailwindNew: Number(tailwind && !own.conditions.has('tailwind')),

@@ -181,6 +181,8 @@ export function positionOf(battle: Battle, side: Side): Position {
     stalled: !!p.volatiles.stall,
     // Fake Out only works as the first action, so it was the previous turn's if there has been just that one.
     fakedOut: p.lastMove?.id === 'fakeout' && p.activeMoveActions === 1,
+    // The simulator forgets it on a switch.
+    last: p.lastMove?.id ?? '',
   })
   const team = (s: Side): Team => ({
     active: s.active.flatMap((p, i) => (p && !p.fainted ? [mon(p, 'ab'[i]!)] : [])),

@@ -56,7 +56,7 @@ describe('series history', () => {
   const history = histories(groupSeries([replay('1', 0, ONE), replay('2', 1, TWO)]).placed).get('2')!
   const mon = (species: string, more: Partial<Active> = {}): Active => ({
     species, base: species, nick: species, slot: '', item: '', ability: '', nature: 'Hardy', sp: emptySp(), moves: [],
-    hp: 1, status: '', boosts: {}, firstTurn: true, stalled: false, fakedOut: false, barred: [], ...more,
+    hp: 1, status: '', boosts: {}, firstTurn: true, stalled: false, fakedOut: false, last: '', barred: [], ...more,
   })
   const chomp = mon('Garchomp')
   const [cat, lax] = [mon('Incineroar'), mon('Snorlax')]

@@ -24,6 +24,8 @@ export interface Active extends Member {
   stalled: boolean
   /** It used Fake Out on its previous turn. */
   fakedOut: boolean
+  /** The id of the last move it used since it came in, '' for none. */
+  last: string
   /** The moves the game does not let it pick now. */
   barred: string[]
 }
@@ -73,7 +75,7 @@ export function moveOptions(position: Position, actor: Active): Option[] {
 // shortcut: Regenerator and Natural Cure show only on the next switch-in, and trapping is ignored, add them if the bot switches with this.
 function reserve(brought: Set<Member>, revealed: Set<Member | undefined>, team: Team): Option[] {
   const unseen = [...brought].filter(m => !revealed.has(m)).map((m): Active => (
-    { ...m, nick: m.species, slot: '', base: m.species, hp: 1, status: '', boosts: {}, firstTurn: true, stalled: false, fakedOut: false, barred: [] }
+    { ...m, nick: m.species, slot: '', base: m.species, hp: 1, status: '', boosts: {}, firstTurn: true, stalled: false, fakedOut: false, last: '', barred: [] }
   ))
   return [...team.bench, ...unseen].map(switchTo => ({ move: '', switchTo }))
 }
@@ -98,6 +100,7 @@ export function readDecisions(log: string[], spreads: Record<string, Spread> = {
   const acted = new Set<string>()
   const stalledOn = new Map<string, number>()
   const fakedOn = new Map<string, number>()
+  const lastMove = new Map<string, string>()
   const lostOn = new Map<Seat, number>()
   const limits = new Map<string, Limits>()
   const limit = (key: string, change: Partial<Limits>) => limits.set(key, { ...limits.get(key) ?? FREE, ...change })
@@ -149,6 +152,7 @@ export function readDecisions(log: string[], spreads: Record<string, Spread> = {
         firstTurn: !acted.has(key),
         stalled: stalledOn.get(key) === turn - 1,
         fakedOut: fakedOn.get(key) === turn - 1,
+        last: lastMove.get(key) ?? '',
         barred: slot ? barred({ item, moves: member.moves }, limits.get(key) ?? FREE) : [],
       })
     }
@@ -217,6 +221,7 @@ export function readDecisions(log: string[], spreads: Record<string, Spread> = {
       acted.delete(key)
       stalledOn.delete(key)
       fakedOn.delete(key)
+      lastMove.delete(key)
       limits.delete(key)
     }
     else if (cmd === '-mega') {
@@ -254,6 +259,7 @@ export function readDecisions(log: string[], spreads: Record<string, Spread> = {
       const chosen = !parts.some(p => p.startsWith('[from]'))
       if (chosen) {
         acted.add(key)
+        lastMove.set(key, toID(b))
         limit(key, { locked: b })
         if (dex.moves.get(b).stallingMove) stalledOn.set(key, turn)
         if (toID(b) === 'fakeout') fakedOn.set(key, turn)
@@ -332,6 +338,8 @@ export function speed(mon: Active, team: Team) {
   }
 }
 
+const isSpread = (move: string) => ['allAdjacentFoes', 'allAdjacent'].includes(dex.moves.get(move).target)
+
 const meanSpeed = (team: Team) => {
   const known = [...team.active, ...team.bench].map(m => speed(m, team)).filter(Number.isFinite)
   return known.reduce((sum, v) => sum + v, 0) / known.length
@@ -349,7 +357,7 @@ export function features(position: Position, actor: Active, { move: name, target
   const { own, foe, trickRoom } = position
   const move = dex.moves.get(name)
   const status = move.category === 'Status'
-  const spread = move.target === 'allAdjacentFoes' || move.target === 'allAdjacent'
+  const spread = isSpread(name)
   const hits = (target ? [target] : spread ? foe.active : [])
     .map(t => ({ t, dmg: status ? 0 : Math.min(1, damage(position, [actor, own], [t, foe], name)) }))
   const aimed = !status && target
@@ -378,6 +386,20 @@ export function features(position: Position, actor: Active, { move: name, target
   const knocksOut = (f: Active) => actor.moves.some(m => !actor.barred.includes(m) &&
     dex.moves.get(m).category !== 'Status' && damage(position, [actor, own], [f, foe], m) >= f.hp)
   const priority = priorityOf(position, [actor, own], name) > 0
+  const partner = own.active.find(a => a !== actor)
+  // A status move that does something other than block this turn.
+  const active = status && !stall
+  // The partner's hits are only worth computing for Helping Hand.
+  const helped = move.id === 'helpinghand' ? partner : undefined
+  const helpedHits = helped ? { ...helped, moves: damaging(helped.moves.filter(m => !helped.barred.includes(m))) } : undefined
+  const encored = move.id === 'encore' ? target : undefined
+  const screen = move.id === 'reflect' ? ['Physical'] : move.id === 'lightscreen' ? ['Special'] : move.id === 'auroraveil' ? ['Physical', 'Special'] : undefined
+  /** The category of a foe's hardest hit into the actor, undefined when it cannot hurt it. */
+  const hitsWith = (f: Active) => damaging(f.moves)
+    .map(m => ({ category: dex.moves.get(m).category, dmg: damage(position, [f, foe], [actor, own], m) }))
+    .filter(h => h.dmg > 0).sort((a, b) => b.dmg - a.dmg)[0]?.category
+  const boosting = raised.length > 0 && !done
+  const pivot = status && !!move.selfSwitch
   return {
     habit: Math.log(rate === undefined ? 0.25 : rate + 0.01),
     dmg: hits.reduce((sum, h) => sum + h.dmg, 0),
@@ -411,11 +433,39 @@ export function features(position: Position, actor: Active, { move: name, target
     trickRoomGood: Number(roomGood),
     trickRoomBad: Number(room && !roomGood),
     redirect: Number(redirect && own.active.length > 1),
-    setup: Number(raised.length > 0 && !done),
+    setup: Number(boosting),
     setupDone: Number(done),
     heal: heal ? 1 - actor.hp : 0,
     status: Number(status && !stall && !tailwind && !room && !redirect && !raised.length && !heal),
     statusOnStatused: Number(!!move.status && !!target?.status),
+    helpingHand: Number(!!helped),
+    helpingHandKo: Number(!!helpedHits && foe.active.some((f) => {
+      const dmg = bestDamage(position, [helpedHits, own], [f, foe])
+      return dmg < f.hp && 1.5 * dmg >= f.hp
+    })),
+    helpingHandSpread: Number(!!helpedHits && helpedHits.moves.some(isSpread)),
+    encoreStatus: Number(!!encored?.last && dex.moves.get(encored.last).category === 'Status'),
+    encoreFresh: Number(!!encored && !encored.last),
+    quickGuard: Number(move.id === 'quickguard' && foe.active.some(f => damaging(f.moves)
+      .some(m => priorityOf(position, [f, foe], m) > 0 && (toID(m) !== 'fakeout' || f.firstTurn)))),
+    wideGuard: Number(move.id === 'wideguard' && foe.active.some(f => damaging(f.moves).some(isSpread))),
+    // Hazards go on the other side, and Tailwind has its own features.
+    screenUp: Number(status && move.target === 'allySide' && !tailwind && own.conditions.has(toID(move.sideCondition))),
+    screenMatch: screen && foe.active.length ? foe.active.filter(f => screen.includes(hitsWith(f)!)).length / foe.active.length : 0,
+    veilNoSnow: Number(move.id === 'auroraveil' && position.weather !== 'snowscape'),
+    setupFirstTurn: Number(boosting && actor.firstTurn),
+    setupSafe: Number(boosting && killers.length === 0),
+    statusCovered: Number(active && !!partner && partner.moves.some(m =>
+      ['followme', 'ragepowder'].includes(toID(m)) || (partner.firstTurn && toID(m) === 'fakeout'))),
+    statusAlone: Number(active && !partner),
+    statusOneFoe: Number(active && foe.active.length === 1),
+    statusTurn1: Number(active && position.turn === 1),
+    tailwindRoom: Number(tailwind && trickRoom),
+    tailwindSlower: Number(tailwind && !own.conditions.has('tailwind') && meanSpeed(own) < meanSpeed(foe)),
+    redirectPartnerThreatened: Number(redirect && !!partner && foe.active.some(f => bestDamage(position, [f, foe], [partner, own]) >= partner.hp)),
+    pivot: Number(pivot),
+    pivotThreatened: Number(pivot && killers.length > 0),
+    weatherUp: Number((!!move.weather && toID(move.weather) === position.weather) || (!!move.terrain && move.terrain === position.terrain)),
   }
 }
 export type PolicyFeature = keyof ReturnType<typeof features>

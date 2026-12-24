@@ -83,7 +83,7 @@ describe('readDecisions with switches', () => {
 
 const mon = (species: string, moves: string[], more: Partial<Active> = {}): Active => ({
   species, base: species, nick: species, slot: '', item: '', ability: '', nature: 'Hardy', sp: emptySp(), moves,
-  hp: 1, status: '', boosts: {}, firstTurn: false, stalled: false, fakedOut: false, barred: [], ...more,
+  hp: 1, status: '', boosts: {}, firstTurn: false, stalled: false, fakedOut: false, last: '', barred: [], ...more,
 })
 const team = (...active: Active[]): Team => ({ active, bench: [], conditions: new Set(), megaUsed: false, fainted: 0, lostLast: false })
 const at = (own: Team, foe: Team, more: Partial<Position> = {}): Position => ({ own, foe, turn: 1, weather: '', terrain: '', trickRoom: false, ...more })
@@ -111,10 +111,12 @@ describe('features', () => {
   it('tells useful speed control, set-up and healing from wasted ones', () => {
     const slow = team(mon('Snorlax', ['Trick Room', 'Swords Dance', 'Recover'], { hp: 0.5, boosts: { atk: 2 } }))
     const fast = team(mon('Garchomp', []))
-    expect(fired(at(slow, fast), 'Trick Room')).toEqual({ trickRoomGood: 1 })
-    expect(fired(at(slow, fast, { trickRoom: true }), 'Trick Room')).toEqual({ trickRoomBad: 1 })
-    expect(fired(at(slow, fast), 'Swords Dance')).toEqual({ setupDone: 1 })
-    expect(fired(at(slow, fast), 'Recover')).toEqual({ heal: 0.5 })
+    // One Pokémon a side on turn 1.
+    const lone = { statusAlone: 1, statusOneFoe: 1, statusTurn1: 1 }
+    expect(fired(at(slow, fast), 'Trick Room')).toEqual({ ...lone, trickRoomGood: 1 })
+    expect(fired(at(slow, fast, { trickRoom: true }), 'Trick Room')).toEqual({ ...lone, trickRoomBad: 1 })
+    expect(fired(at(slow, fast), 'Swords Dance')).toEqual({ ...lone, setupDone: 1 })
+    expect(fired(at(slow, fast), 'Recover')).toEqual({ ...lone, heal: 0.5 })
   })
 
   it('counts a spread move over both foes, and a status move on a statused one', () => {
@@ -123,7 +125,40 @@ describe('features', () => {
       team(mon('Incineroar', [], { status: 'par' }), mon('Snorlax', [])),
     )
     expect(fired(position, 'Rock Slide')).toEqual({ dmg: expect.any(Number), spread: 1 })
-    expect(fired(position, 'Will-O-Wisp')).toEqual({ status: 1, statusOnStatused: 1 })
+    expect(fired(position, 'Will-O-Wisp')).toEqual({ status: 1, statusOnStatused: 1, statusAlone: 1, statusTurn1: 1 })
+  })
+})
+
+describe('features of status moves', () => {
+  it('knows when Helping Hand turns a partner\'s hit into a knock-out', () => {
+    const own = team(mon('Whimsicott', ['Helping Hand']), mon('Garchomp', ['Rock Slide']))
+    const foe = (hp: number) => team(mon('Snorlax', [], { hp }))
+    const hit = features(at(own, foe(1)), own.active[1]!, { move: 'Rock Slide' }, {}).dmg
+    expect(fired(at(own, foe(hit * 1.2)), 'Helping Hand')).toMatchObject({ helpingHand: 1, helpingHandKo: 1, helpingHandSpread: 1 })
+    expect(fired(at(own, foe(1)), 'Helping Hand')).not.toHaveProperty('helpingHandKo')
+  })
+
+  it('knows what Encore would hold its target to', () => {
+    const own = team(mon('Whimsicott', ['Encore']))
+    const against = (last: string) => fired(at(own, team(mon('Snorlax', [], { last }))), 'Encore')
+    expect(against('protect')).toMatchObject({ encoreStatus: 1 })
+    expect(against('')).toMatchObject({ encoreFresh: 1 })
+    expect(against('bodyslam')).not.toHaveProperty('encoreStatus')
+  })
+
+  it('knows a screen that is already up', () => {
+    const own = team(mon('Snorlax', ['Reflect']))
+    const foe = team(mon('Garchomp', ['Dragon Claw']))
+    expect(fired(at(own, foe), 'Reflect')).toMatchObject({ screenMatch: 1 })
+    own.conditions.add('reflect')
+    expect(fired(at(own, foe), 'Reflect')).toMatchObject({ screenUp: 1 })
+  })
+
+  it('counts Fake Out against Quick Guard only on the first turn out', () => {
+    const own = team(mon('Hitmontop', ['Quick Guard']))
+    const against = (firstTurn: boolean) => fired(at(own, team(mon('Incineroar', ['Fake Out'], { firstTurn }))), 'Quick Guard')
+    expect(against(true)).toMatchObject({ quickGuard: 1 })
+    expect(against(false)).not.toHaveProperty('quickGuard')
   })
 })
 
@@ -235,7 +270,8 @@ describe('readDecisions, what just happened', () => {
       '|move|p2a: Cat|Protect|p2a: Cat', '|move|p1a: Chomp|Dragon Claw|p2a: Cat', '|win|Ann']
     const second = readDecisions(log)!.decisions.filter(d => d.position.turn === 2)
     const [chomp, cat] = ['Garchomp', 'Incineroar'].map(s => second.find(d => d.actor.species === s)!)
-    expect(cat!.actor).toMatchObject({ fakedOut: true, firstTurn: false })
+    expect(cat!.actor).toMatchObject({ fakedOut: true, firstTurn: false, last: 'fakeout' })
+    expect(chomp!.position.foe.active.find(f => f.species === 'Gengar')!.last).toBe('')
     expect(chomp!.position.foe.active.map(f => [f.species, f.firstTurn, f.fakedOut])).toEqual([['Incineroar', false, true], ['Gengar', true, false]])
     expect([chomp!.position.own.lostLast, chomp!.position.foe.lostLast]).toEqual([true, false])
   })

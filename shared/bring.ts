@@ -53,7 +53,7 @@ export function readChoices(log: string[], spreads: Record<string, Spread> = {})
 }
 
 const onTeamSheet = (member: Member): [Active, Team] => [
-  { ...member, nick: '', slot: '', base: member.species, hp: 1, status: '', boosts: {}, firstTurn: true, stalled: false, fakedOut: false, barred: [] },
+  { ...member, nick: '', slot: '', base: member.species, hp: 1, status: '', boosts: {}, firstTurn: true, stalled: false, fakedOut: false, last: '', barred: [] },
   { active: [], bench: [], conditions: new Set(), megaUsed: false, fainted: 0, lostLast: false },
 ]
 

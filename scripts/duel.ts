@@ -2,7 +2,9 @@
 // and the other on plan B, alternating seats. Above 50% means A wins more with the same team.
 // With --policy=<A>,<B> the sides differ in who picks the moves instead (off, sample or best), on plan A and plan B (plan A when B is left out).
 // With --guide=<A>,<B> they differ in how the planner uses the model (off, candidates, opponent, on or random), likewise.
-// Usage: pnpm duel [gamesPerTeam=20] [planA=all] [planB=none] [tries] [--policy=best,off] [--guide=on,off] [--workers=N]   (plans: none, few or all)
+// With --weights=<fileA>,<fileB> they differ in the weights `standing()` judges a position by (a file from pnpm train; empty for shared/weights.json).
+// Usage: pnpm duel [gamesPerTeam=20] [planA=all] [planB=none] [tries] [--policy=best,off] [--guide=on,off] [--weights=a.json,] [--workers=N]   (plans: none, few or all)
+import { readFileSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { field } from '../shared/field'
@@ -18,7 +20,10 @@ const argv = process.argv.slice(2).filter(a => a !== '--child')
 const flag = argv.find(a => a.startsWith('--policy='))
 const guide = argv.find(a => a.startsWith('--guide='))
 const workersFlag = argv.find(a => a.startsWith('--workers='))
-const args = argv.filter(a => a !== flag && a !== guide && a !== workersFlag)
+const weightsFlag = argv.find(a => a.startsWith('--weights='))
+const args = argv.filter(a => a !== flag && a !== guide && a !== workersFlag && a !== weightsFlag)
+const [weightsA, weightsB] = (weightsFlag?.slice('--weights='.length).split(',') ?? [])
+  .map(file => (file ? JSON.parse(readFileSync(file, 'utf8')) as typeof settings.weights : undefined))
 const [policyA = 'off', policyB = 'off'] = (flag?.slice('--policy='.length).split(',') ?? []) as PolicyMode[]
 const [guideA = 'off', guideB = 'off'] = (guide?.slice('--guide='.length).split(',') ?? []) as GuideMode[]
 const GAMES = Number(args[0] ?? 20)
@@ -33,6 +38,7 @@ function run({ team, g }: Job): Done {
   settings.plan = first ? { p1: A, p2: B } : { p1: B, p2: A }
   settings.policy = first ? { p1: policyA, p2: policyB } : { p1: policyB, p2: policyA }
   settings.guide = first ? { p1: guideA, p2: guideB } : { p1: guideB, p2: guideA }
+  settings.weightsBy = first ? { p1: weightsA, p2: weightsB } : { p1: weightsB, p2: weightsA }
   const before = refused.length
   const start = Date.now()
   const { members } = field[team]!

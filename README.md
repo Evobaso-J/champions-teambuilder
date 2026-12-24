@@ -77,11 +77,14 @@ whatever order the workers finish in.
   the learned model's three likeliest moves per Pokémon, in every combination. It is level with the
   second planner (50.7% of 300 games, margin 6 points) in about half the time per game.
   `shared/baseline.json` was computed with the four-option planner and is no longer shown.
-- A position is scored on HP and Pokémon left, stat stages, status conditions (a burn on a
-  physical attacker counted apart), how many pairs on the field move first, Tailwind, screens
-  and Trick Room. The replay reader only knows base Speed, the simulator the real one. The weights are in `shared/weights.json`, hand-set. `pnpm train` fits them on
-  who won the cached games and writes a candidate to `.replays/weights.json`; try it with
-  `pnpm validate --weights=.replays/weights.json` before adopting it.
+- A position is scored on HP and Pokémon left (and apart: the HP on the field, the healthiest Pokémon,
+  being down to the last one), stat stages, status conditions (a burn on a physical attacker counted
+  apart), how many pairs on the field move first or hit with a super effective or resisted own type,
+  Tailwind, screens and Trick Room. The replay reader only knows base Speed, the simulator the real one.
+  The weights are in `shared/weights.json`, fitted by `pnpm train` on who won the cached games
+  (72.2% of held-out positions called right; 70.4% with the earlier hand-set weights). It writes a
+  candidate to `.replays/weights.json`; compare it with `pnpm duel 100 few few --guide=candidates,candidates --weights=.replays/weights.json,`
+  before adopting it with `--out=shared/weights.json`.
 - `pnpm policy` learns from the cached games which move a player picks given the position (partner,
   foes, HP, speed order, field) and reports, on held-out games, how often it guesses the pick and
   what each feature weighs. `pnpm policy --save` writes the weights to `shared/policy.json` and each

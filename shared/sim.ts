@@ -11,7 +11,7 @@ import type { PRNGSeed } from '@pkmn/sim'
 import { Field, Move, Pokemon, calculate, toID } from '@smogon/calc'
 import { gen } from './dex'
 import type { Member } from './dex'
-import { FEATURES, noFeatures, outspeeds, statusFeature, vector } from './positions'
+import { FEATURES, edge, noFeatures, outspeeds, statusFeature, vector } from './positions'
 import type { Features, Weights } from './positions'
 import { barred, features as optionFeatures, moveOptions, pairFeatures } from './policy'
 import type { Active, Habits as PickRates, Half, PairFeature, PolicyFeature, Position, Team } from './policy'
@@ -97,6 +97,8 @@ export const settings = {
   tries: 3,
   /** What each term of `standing()` is worth, in HP bars. */
   weights: weightsJson as Weights,
+  /** Other weights for one side only, to duel two judges. */
+  weightsBy: {} as Partial<Record<'p1' | 'p2', Weights>>,
 }
 
 const habits = (p: Sim) => (settings.playbook ? playbook.species[p.set.species] : undefined)
@@ -468,12 +470,21 @@ function features(battle: Battle, s: Side): Features {
     // Stages only last while the Pokémon stays in, and matter most on the stat it attacks with.
     if (p.isActive) {
       // The simulator's own order: stages, Tailwind, paralysis, abilities and items, negated under Trick Room.
-      for (const t of alive(s.foe.active)) f.first += outspeeds(p.getActionSpeed(), t.getActionSpeed())
+      f.onField++
+      f.activeHp += p.hp / p.maxhp
+      for (const t of alive(s.foe.active)) {
+        f.first += outspeeds(p.getActionSpeed(), t.getActionSpeed())
+        const hit = edge(p.types, t.types)
+        f.matchup += Number(hit > 0)
+        f.resisted += Number(hit < 0)
+      }
       f.offence += Math.max(p.boosts.atk, p.boosts.spa)
       f.speed += p.boosts.spe
       f.bulk += p.boosts.def + p.boosts.spd
     }
   }
+  f.alone = Number(f.alive === 1)
+  f.bestHp = Math.max(0, ...alive(s.pokemon).map(p => p.hp / p.maxhp))
   if (s.sideConditions.tailwind) f.tailwind = 1
   f.screen = ['reflect', 'lightscreen', 'auroraveil'].filter(screen => s.sideConditions[screen]).length
   // Trick Room helps the slower team.
@@ -483,8 +494,10 @@ function features(battle: Battle, s: Side): Features {
 
 /** How good the position is for `side`, in HP bars: the result when the game is over, otherwise its features against the foe's. */
 function standing(battle: Battle, side: Side): number {
-  if (battle.ended) return battle.winner === side.name ? 10 : battle.winner ? -10 : 0
-  const value = (s: Side) => vector(features(battle, s)).reduce((sum, n, i) => sum + n * settings.weights[FEATURES[i]!], 0)
+  // A win is worth more than any position: the learned weights can rate a lead at about 11.
+  if (battle.ended) return battle.winner === side.name ? 20 : battle.winner ? -20 : 0
+  const weights = settings.weightsBy[side.id as 'p1' | 'p2'] ?? settings.weights
+  const value = (s: Side) => vector(features(battle, s)).reduce((sum, n, i) => sum + n * weights[FEATURES[i]!], 0)
   return value(side) - value(side.foe)
 }
 

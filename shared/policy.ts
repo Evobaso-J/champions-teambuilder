@@ -419,6 +419,7 @@ export function features(position: Position, actor: Active, { move: name, target
   }
 }
 export type PolicyFeature = keyof ReturnType<typeof features>
+export type SwitchFeature = keyof typeof NOT_A_SWITCH
 
 /** One partner's side of a pair: the option and the features `features()` gave it. */
 export interface Half { option: Option, x: ReturnType<typeof features> }

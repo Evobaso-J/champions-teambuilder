@@ -1,7 +1,8 @@
 // Learns which move a player picks, given the position: a conditional logit over the options of every
 // move choice in the cached bo3 replays (pnpm replays). Writes the model to .replays/policy.json,
 // or with --save to the two files the bot plays with: the general weights to shared/policy.json and
-// this regulation's pick rates to shared/habits.json. --pair (implied by --save) also
+// this regulation's pick rates to shared/habits.json. With --switch --save it adds only the
+// model with switches and the switch rates to those files. --pair (implied by --save without --switch) also
 // fits the two choices of a side together and compares that with picking each alone.
 // With --series it compares it with a model that also knows the earlier games of the series.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
@@ -144,9 +145,6 @@ if (series) {
     process.exit(0)
   }
 }
-// The bot still switches by its own rule, so it cannot play a model that has switches among its options.
-if (switching && process.argv.includes('--save')) throw new Error('--switch cannot be saved: the bot does not choose its switches with the model')
-
 judge('(a) uniform', names.map(() => 0), test)
 model('(b) habit', ['habit'])
 model('(c) habit + dmg + ko', ['habit', 'dmg', 'ko'])
@@ -290,12 +288,20 @@ function pairModel() {
 
 const saving = process.argv.includes('--save')
 // Saving always refits the pairs, so the bot's two sets of weights come from the same replays.
-const pair = saving || process.argv.includes('--pair') ? pairModel() : undefined
+const pair = (saving && !switching) || process.argv.includes('--pair') ? pairModel() : undefined
 
 const flags = ['series', 'pair', 'switch'].filter(flag => process.argv.includes(`--${flag}`)).map(flag => `-${flag}`).join('')
-if (saving) {
-  write('shared/policy.json', { weights: named(w), pair })
-  write('shared/habits.json', { format: SINGLE, habits })
+/** Replaces these keys of a file the bot plays with, and keeps what the other kind of fit wrote. */
+const update = (out: string, data: object) =>
+  write(out, { ...JSON.parse(readFileSync(new URL(`../${out}`, import.meta.url), 'utf8')), ...data })
+
+if (saving && switching) {
+  update('shared/policy.json', { switch: { weights: named(w) } })
+  update('shared/habits.json', { switchHabits })
+}
+else if (saving) {
+  update('shared/policy.json', { weights: named(w), pair })
+  update('shared/habits.json', { format: SINGLE, habits })
 }
 else save(`.replays/policy${flags}.json`, w, pair)
 printSeconds()

@@ -1,8 +1,9 @@
 // Is one way of planning stronger than another? Every field team plays itself, one side on plan A
 // and the other on plan B, alternating seats. Above 50% means A wins more with the same team.
 // With --policy=<A>,<B> the sides differ in who picks the moves instead (off, sample or best), on plan A and plan B (plan A when B is left out).
-// With --guide=<A>,<B> they differ in how the planner uses the model (off, candidates, opponent, on or random), likewise.
-// Usage: pnpm duel [gamesPerTeam=20] [planA=all] [planB=none] [tries] [--policy=best,off] [--guide=on,off] [--workers=N]   (plans: none, few or all)
+// With --guide=<A>,<B> they differ in how the planner uses the model (off, candidates, opponent, on, random or switch), likewise.
+// With --switch-odds=<p> a side on `switch` tries a switch only when the model's p(switch) is at least p.
+// Usage: pnpm duel [gamesPerTeam=20] [planA=all] [planB=none] [tries] [--policy=best,off] [--guide=on,off] [--switch-odds=0.1] [--workers=N]   (plans: none, few or all)
 import { availableParallelism } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { field } from '../shared/field'
@@ -18,7 +19,8 @@ const argv = process.argv.slice(2).filter(a => a !== '--child')
 const flag = argv.find(a => a.startsWith('--policy='))
 const guide = argv.find(a => a.startsWith('--guide='))
 const workersFlag = argv.find(a => a.startsWith('--workers='))
-const args = argv.filter(a => a !== flag && a !== guide && a !== workersFlag)
+const oddsFlag = argv.find(a => a.startsWith('--switch-odds='))
+const args = argv.filter(a => a !== flag && a !== guide && a !== workersFlag && a !== oddsFlag)
 const [policyA = 'off', policyB = 'off'] = (flag?.slice('--policy='.length).split(',') ?? []) as PolicyMode[]
 const [guideA = 'off', guideB = 'off'] = (guide?.slice('--guide='.length).split(',') ?? []) as GuideMode[]
 const GAMES = Number(args[0] ?? 20)
@@ -26,6 +28,7 @@ type Mode = 'none' | 'few' | 'all'
 const A = (args[1] ?? 'all') as Mode
 const B = (args[2] ?? (flag || guide ? A : 'none')) as Mode
 settings.tries = Number(args[3] ?? settings.tries)
+settings.switchOdds = Number(oddsFlag?.split('=')[1] ?? settings.switchOdds)
 
 /** One game, won or lost by side A. */
 function run({ team, g }: Job): Done {

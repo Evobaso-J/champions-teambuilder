@@ -213,11 +213,30 @@ export function pickTeam(battle: Battle, side: Side): string {
   return `team ${order.map(o => o.i + 1).join('')}`
 }
 
-/** Bench Pokémon ranked by how well they trade with the foes on the field. */
-const bench = (battle: Battle, side: Side, taken: Set<Sim>) =>
+/**
+ * How well a bench Pokémon would trade with the foes once it is in. Intimidate takes a third off their physical hits.
+ * shortcut: a foe counts as physical by its higher attacking stat, and abilities that stop Intimidate are not read;
+ * upgrade if the bench ranking is ever measured against the foe's actual best move.
+ */
+function entry(battle: Battle, p: Sim, foes: Sim[]): number {
+  if (p.ability !== 'intimidate') return matchup(battle, p, foes)
+  return foes.reduce((sum, f) =>
+    sum + bestDamage(battle, p, f) - bestDamage(battle, f, p) * (f.storedStats.atk > f.storedStats.spa ? 2 / 3 : 1) / 2, 0)
+}
+
+/** Bench Pokémon ranked by how well they would trade with the foes on the field. */
+export const bench = (battle: Battle, side: Side, taken: Set<Sim>) =>
   alive(side.pokemon).filter(p => !p.isActive && !taken.has(p))
-    .map(p => ({ p, score: matchup(battle, p, alive(side.foe.active)) }))
+    .map(p => ({ p, score: entry(battle, p, alive(side.foe.active)) }))
     .sort((a, b) => b.score - a.score)
+
+/** A status move from `me` that this foe is certain to shrug off. */
+export const shrugsOff = (me: Sim, f: Sim, move: ReturnType<typeof dex.moves.get>) =>
+  f.ability === 'goodasgold'
+  || (me.ability === 'prankster' && f.hasType('Dark'))
+  || (!!move.flags.powder && (f.hasType('Grass') || f.ability === 'overcoat' || f.item === 'safetygoggles'))
+  || (!!move.status && !f.runStatusImmunity(move.status))
+  || (move.ignoreImmunity === false && !f.runImmunity(move.type))
 
 function pickSwitches(battle: Battle, side: Side, slots: boolean[]): string {
   const options = bench(battle, side, new Set())
@@ -431,7 +450,10 @@ function pickMove(battle: Battle, side: Side, me: Sim, req: ActiveRequest, plann
   const foeSpeed = alive(side.foe.pokemon).reduce((s, p) => s + p.storedStats.spe, 0) / alive(side.foe.pokemon).length
 
   // Status moves are not scored against attacks: each one is played as often as players play it.
-  const played = (rate: number) => battle.prng.random() < rate
+  // One draw for all of them: a Pokémon plays one move a turn, so their rates are shares of the same turn.
+  const draw = battle.prng.random()
+  let share = 0
+  const played = (rate: number) => draw >= share && draw < (share += rate)
   let status = ''
   let best = { choice: '', score: -Infinity, target: undefined as Sim | undefined, dmg: 0 }
   const offer = (choice: string, score: number, target?: Sim, dmg = 0) => {
@@ -447,9 +469,10 @@ function pickMove(battle: Battle, side: Side, me: Sim, req: ActiveRequest, plann
     if (move.category === 'Status') {
       if (status || attacksOnly) return
       if (move.stallingMove) {
-        // Protect: twice as often as usual when a foe can knock this Pokémon out, half as often otherwise.
+        // Protect: four times as often when a foe can knock this Pokémon out as otherwise. That is so on about half
+        // of the turns, so the two rates average the players' one.
         const inDanger = foes.some(f => bestDamage(battle, f, me) >= me.hp / me.maxhp)
-        if (!me.volatiles.stall && played((usual ?? 0.2) * (inDanger ? 2 : 0.5))) status = `move ${n}`
+        if (!me.volatiles.stall && played((usual ?? 0.2) * (inDanger ? 1.6 : 0.4))) status = `move ${n}`
       }
       // Players' rates for speed control include the turns it was already up, so the bot's are raised when it is not.
       else if (m.id === 'trickroom') {
@@ -468,7 +491,7 @@ function pickMove(battle: Battle, side: Side, me: Sim, req: ActiveRequest, plann
       )) {
         if (SINGLE_TARGET.includes(m.target)) {
           // Aimed at the foe that hurts most; a status condition goes to one that has none yet.
-          const target = foes.filter(f => !move.status || !f.status)
+          const target = foes.filter(f => (!move.status || !f.status) && !shrugsOff(me, f, move))
             .sort((x, y) => bestDamage(battle, y, me) - bestDamage(battle, x, me))[0]
           if (target && !move.heal) status = `move ${n} ${loc(target)}`
         }
@@ -520,7 +543,9 @@ function pickRetreat(battle: Battle, side: Side, me: Sim, req: ActiveRequest, ta
   const next = bench(battle, side, taken)[0]
   if (!next) return
   const rate = habits(me)?.switch ?? playbook.switch
+  // Regenerator gives a third of the HP back on the way out: a hurt holder gains by leaving even in an even trade.
   const better = next.score > matchup(battle, me, alive(side.foe.active))
+    || (me.ability === 'regenerator' && me.hp < me.maxhp * 2 / 3)
   if (battle.prng.random() < rate * (better ? 2.5 : 0.3)) return next.p
 }
 

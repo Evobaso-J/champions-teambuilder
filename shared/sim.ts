@@ -37,11 +37,16 @@ const toSet = (m: Member) => ({
 const estimates = new Map<string, number>()
 /** Everything `damage()` reads of a Pokémon. */
 const seen = (p: Sim) => [p.canMegaEvo || '', p.species.id, p.item, p.ability, p.set.nature, Object.values(p.set.evs ?? {}).join(),
-  Object.values(p.boosts).join(), p.hp, p.maxhp, p.side.totalFainted].join('|')
+  Object.values(p.boosts).join(), p.hp, p.maxhp, p.side.totalFainted, p.status].join('|')
+// shortcut: Friend Guard is the only ability of the regulation that changes a partner's damage,
+// add Power Spot, Battery and Steely Spirit when a regulation brings their holders.
+const guarded = (p: Sim) => p.isActive && p.side.active.some(a => a && a !== p && !a.fainted && a.ability === 'friendguard')
+const SCREENS = ['reflect', 'lightscreen', 'auroraveil']
 
 /** Average damage of `move` as a fraction of the defender's full HP, from the current battle state. */
 export function damage(battle: Battle, attacker: Sim, defender: Sim, move: string): number {
-  const key = `${seen(attacker)}>${seen(defender)}>${move}|${battle.field.weather}|${battle.field.terrain}`
+  const screens = SCREENS.map(screen => Number(!!defender.side.sideConditions[screen])).join('')
+  const key = `${seen(attacker)}>${seen(defender)}|${guarded(defender)}|${screens}>${move}|${battle.field.weather}|${battle.field.terrain}`
   let estimate = estimates.get(key)
   if (estimate === undefined) {
     // A long run of games would otherwise keep every state it ever met.
@@ -58,6 +63,8 @@ function calculated(battle: Battle, attacker: Sim, defender: Sim, move: string):
     return new Pokemon(gen, calcName(mega ?? p.species), {
       level: 50, item: p.item ? p.getItem().name : undefined, ability: mega?.abilities[0] ?? p.getAbility().name,
       nature: p.set.nature, evs: p.set.evs, boosts: p.boosts, curHP: p.hp,
+      // A burn halves physical hits, and Guts or Facade turn a status condition into power.
+      status: p.status as 'brn' | '',
       // Supreme Overlord grows with the allies that have fainted.
       alliesFainted: p.side.totalFainted,
     })
@@ -67,6 +74,12 @@ function calculated(battle: Battle, attacker: Sim, defender: Sim, move: string):
       gameType: 'Doubles',
       weather: WEATHER[battle.field.weather as keyof typeof WEATHER],
       terrain: TERRAIN[battle.field.terrain as keyof typeof TERRAIN],
+      defenderSide: {
+        isReflect: !!defender.side.sideConditions.reflect,
+        isLightScreen: !!defender.side.sideConditions.lightscreen,
+        isAuroraVeil: !!defender.side.sideConditions.auroraveil,
+        isFriendGuard: guarded(defender),
+      },
     })
     // The calculator rates Last Respects at its base power: it gains 50 for every ally that has fainted.
     const overrides = toID(move) === 'lastrespects' ? { basePower: 50 * (1 + attacker.side.totalFainted) } : undefined

@@ -198,6 +198,35 @@ describe('playGame', () => {
     expect(sim.damage(battle, kingambit!, target, 'ironhead')).toBeGreaterThan(1.15 * before[1]!)
   })
 
+  it('rates a hit by the burn, the screens and the allies around it', () => {
+    const set = (species: string, ability: string, moves: string[]) =>
+      ({ name: species, species, item: '', ability, nature: 'Hardy', moves, level: 50, gender: '', evs: {}, ivs: {} })
+    const battle = new Battle({ formatid: 'championsdoubles' as ID })
+    battle.setPlayer('p1', { name: 'a', team: [set('Garchomp', 'Rough Skin', ['dragonclaw']), set('Conkeldurr', 'Guts', ['drainpunch'])] as never })
+    battle.setPlayer('p2', { name: 'b', team: [set('Incineroar', 'Blaze', ['flareblitz']), set('Maushold', 'Friend Guard', ['followme'])] as never })
+    const [garchomp, conkeldurr] = battle.sides[0]!.pokemon
+    const [target, maushold] = battle.sides[1]!.pokemon
+    const hit = () => sim.damage(battle, garchomp!, target!, 'dragonclaw')
+    const plain = hit()
+    const gutsy = sim.damage(battle, conkeldurr!, target!, 'drainpunch')
+
+    garchomp!.status = 'brn' as ID
+    conkeldurr!.status = 'brn' as ID
+    expect(hit()).toBeCloseTo(plain / 2, 1)
+    expect(sim.damage(battle, conkeldurr!, target!, 'drainpunch')).toBeGreaterThan(1.3 * gutsy)
+    garchomp!.status = '' as ID
+
+    battle.sides[1]!.sideConditions.reflect = {} as never
+    expect(hit()).toBeLessThan(0.75 * plain)
+    delete battle.sides[1]!.sideConditions.reflect
+
+    // Friend Guard works from the field only.
+    expect(hit()).toBeCloseTo(plain, 5)
+    battle.sides[1]!.active = [target!, maushold!]
+    target!.isActive = maushold!.isActive = true
+    expect(hit()).toBeLessThan(0.8 * plain)
+  })
+
   it('needs a move on every member', () => {
     expect(playable(STRONG)).toBe(true)
     expect(playable([{ ...STRONG[0]!, moves: [] }])).toBe(false)

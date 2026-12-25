@@ -30,8 +30,28 @@ const toSet = (m: Member) => ({
   moves: m.moves, level: 50, gender: '', evs: m.sp, ivs: IVS,
 })
 
+/**
+ * Estimates already made, by everything the estimate reads. The planner asks for the same ones over and
+ * over while it tries its options, and the calculator took almost half of a game's time.
+ */
+const estimates = new Map<string, number>()
+/** Everything `damage()` reads of a Pokémon. */
+const seen = (p: Sim) => [p.canMegaEvo || '', p.species.id, p.item, p.ability, p.set.nature, Object.values(p.set.evs ?? {}).join(),
+  Object.values(p.boosts).join(), p.hp, p.maxhp, p.side.totalFainted].join('|')
+
 /** Average damage of `move` as a fraction of the defender's full HP, from the current battle state. */
 export function damage(battle: Battle, attacker: Sim, defender: Sim, move: string): number {
+  const key = `${seen(attacker)}>${seen(defender)}>${move}|${battle.field.weather}|${battle.field.terrain}`
+  let estimate = estimates.get(key)
+  if (estimate === undefined) {
+    // A long run of games would otherwise keep every state it ever met.
+    if (estimates.size >= 200_000) estimates.clear()
+    estimates.set(key, estimate = calculated(battle, attacker, defender, move))
+  }
+  return estimate
+}
+
+function calculated(battle: Battle, attacker: Sim, defender: Sim, move: string): number {
   const mon = (p: Sim) => {
     // A Pokémon that can still Mega Evolve is rated as its Mega: that is how it will fight.
     const mega = p.canMegaEvo ? battle.dex.species.get(p.canMegaEvo) : null

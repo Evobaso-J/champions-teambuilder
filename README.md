@@ -105,9 +105,11 @@ whatever order the workers finish in.
   the replays change; `--no-cache` computes them again.
 - `pnpm bring` learns from the cached games which two of six a player leads and which two wait behind them,
   given both team sheets and the earlier games of the series, and reports on held-out games how often it
-  guesses them. The bot does not use it yet.
+  guesses them. It writes the model to `.replays/bring.json`; copy it to `shared/bring.json` and the bot
+  draws its four and its leads from it (`settings.bring`, `model` by default; `habits` is the older rule).
+  Compare the two with `pnpm duel 20 none none --bring=model,habits`.
 - `models/` keeps the fitted models the bot does not play with yet, so a training run is not lost with the
-  `.replays/` cache: `bring.json` (`pnpm bring`), `policy-switch.json` (`pnpm policy --switch`) and `policy-series-switch.json` (`pnpm policy --series --switch`).
+  `.replays/` cache: `policy-switch.json` (`pnpm policy --switch`) and `policy-series-switch.json` (`pnpm policy --series --switch`).
 - `settings.guide` says how the planner uses that model: `candidates` also tries the likeliest
   moves together, `opponent` supposes both sides play the likeliest one while looking ahead, `on` does both,
   `switch` is `candidates` plus, per Pokémon, the switch the switch model finds likeliest (the default;
@@ -157,7 +159,7 @@ whatever order the workers finish in.
 
 1. Change `scripts/regulation.mjs`.
 2. Run `pnpm replays`, `pnpm meta`, `pnpm spreads`, `pnpm playbook` and `pnpm learnsets`.
-3. Once it has enough games, run `pnpm policy --pair --save` and `pnpm policy --switch --save`. Run `pnpm bring`.
+3. Once it has enough games, run `pnpm policy --pair --save` and `pnpm policy --switch --save`. Run `pnpm bring` and copy `.replays/bring.json` to `shared/bring.json`.
 
 The general weights in `shared/policy.json` carry over: they stay as the starting model until that
 refit, which also rebuilds the rates in `shared/habits.json`.

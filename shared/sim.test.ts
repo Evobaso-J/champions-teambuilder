@@ -118,6 +118,22 @@ describe('playGame', () => {
     expect(sim.refused).toEqual([])
   }, 180_000)
 
+  it('brings four of six, by the model or by habits', () => {
+    const teams = [field[0]!.members, field[1]!.members]
+    for (const bring of ['model', 'habits'] as const) {
+      sim.settings.bring = { p1: bring, p2: bring }
+      expect([0, 0.5, 1]).toContain(playGame(teams[0]!, teams[1]!, 1))
+      const battle = new Battle({ formatid: FORMAT, seed: '1,2,3,4' })
+      for (const [i, seat] of (['p1', 'p2'] as const).entries()) {
+        const team = teams[i]!.map(m => ({ ...m, name: m.species, level: 50, gender: '', evs: m.sp }))
+        battle.setPlayer(seat, { name: seat, team: team as never })
+      }
+      for (const side of battle.sides) expect(sim.pickTeam(battle, side)).toMatch(/^team (?!.*(\d).*\1)[1-6]{4}$/)
+    }
+    sim.settings.bring = { p1: 'model', p2: 'model' }
+    expect(sim.refused).toEqual([])
+  }, 60_000)
+
   it('tells a benched Pokémon that was on the field from one that never was', () => {
     const battle = new Battle({ formatid: FORMAT, seed: '1,2,3,4' })
     const team = STRONG.map(m => ({ ...m, name: m.species, level: 50, gender: '', evs: m.sp }))

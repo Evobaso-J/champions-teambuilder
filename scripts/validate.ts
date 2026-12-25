@@ -1,6 +1,6 @@
 // How well do simulated win rates predict real results? Takes real open-team-sheet games from the
 // replay cache (pnpm replays), plays each pair of teams with the bot and compares with who won.
-// Usage: pnpm validate [matchups=300] [gamesPerMatchup=10] [plan=all] [--workers=N] [--weights=file.json] [--policy=off|sample|best]
+// Usage: pnpm validate [matchups=300] [gamesPerMatchup=10] [plan=all] [--workers=N] [--weights=file.json] [--policy=off|sample|best] [--bring=model|habits]
 // `pnpm validate --compare=a.json,b.json` plays nothing: it compares two earlier runs on the same matchups.
 // `pnpm validate --tournaments` takes the matchups from tournament matches (pnpm tournaments) instead of ladder replays.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
@@ -27,7 +27,10 @@ if (weightsFile) settings.weights = JSON.parse(readFileSync(weightsFile, 'utf8')
 const policyFlag = process.argv.find(a => a.startsWith('--policy='))
 const policy = policyFlag?.slice('--policy='.length) as PolicyMode | undefined
 if (policy) settings.policy = { p1: policy, p2: policy }
-const flags = [weightsFlag, policyFlag].filter(f => f !== undefined)
+const bringFlag = process.argv.find(a => a.startsWith('--bring='))
+const bring = bringFlag?.slice('--bring='.length) as typeof settings.bring.p1 | undefined
+if (bring) settings.bring = { p1: bring, p2: bring }
+const flags = [weightsFlag, policyFlag, bringFlag].filter(f => f !== undefined)
 
 interface Sheet { player: string, decklist?: { id: string, item: string | null, ability: string, attacks: string[], nature: string | null }[] }
 interface Tournament { id: string, standings: Sheet[], pairings: { round: number, phase: number, player1: string, player2?: string, winner: string | number }[] }
@@ -145,7 +148,7 @@ async function main() {
   })
   const n = rows.length
   if (!n) throw new Error('no matchup to score: run pnpm replays or pnpm tournaments first')
-  const out = `${['validate', tournaments && 'tournaments', weightsFile && basename(weightsFile, '.json'), policy && `policy-${policy}`].filter(Boolean).join('-')}.json`
+  const out = `${['validate', tournaments && 'tournaments', weightsFile && basename(weightsFile, '.json'), policy && `policy-${policy}`, bring && `bring-${bring}`].filter(Boolean).join('-')}.json`
   writeFileSync(new URL(`../.replays/${out}`, import.meta.url), JSON.stringify(rows) + '\n')
 
   const { accuracy, brier } = score(rows)

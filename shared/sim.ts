@@ -9,6 +9,8 @@
 import { Battle } from '@pkmn/sim'
 import type { PRNGSeed } from '@pkmn/sim'
 import { Field, Move, Pokemon, calculate, toID } from '@smogon/calc'
+import { arrangements, odds } from './bring'
+import type { BringModel } from './bring'
 import { gen } from './dex'
 import type { Member } from './dex'
 import { FEATURES, edge, noFeatures, outspeeds, statusFeature, vector } from './positions'
@@ -20,6 +22,7 @@ import weightsJson from './weights.json'
 import playbookJson from './playbook.json'
 import policyJson from './policy.json'
 import habitsJson from './habits.json'
+import bringJson from './bring.json'
 
 type Sim = Battle['sides'][number]['pokemon'][number]
 type Side = Battle['sides'][number]
@@ -130,6 +133,8 @@ export type GuideMode = 'off' | 'candidates' | 'opponent' | 'on' | 'random' | 's
  * Closer to how people play (pnpm blunders) but not stronger: 48.1% of 1000 against `switch`.
  * `switchOdds`: `switch` offers that only when the model's p(switch) for the slot is at least this.
  * `depth` per side is how many turns the planner plays ahead, `tries` how often it tries each option with different luck.
+ * `bring` per side: who picks the four of six and the two leads. `model`: drawn with the odds of shared/bring.json
+ * (`pnpm bring`). `habits`: by how often players bring and lead each Pokémon, and by the matchup.
  */
 export const settings = {
   playbook: true,
@@ -142,6 +147,7 @@ export const settings = {
   switchOdds: 0,
   depth: { p1: 2, p2: 2 } as Record<'p1' | 'p2', number>,
   tries: 3,
+  bring: { p1: 'model', p2: 'model' } as Record<'p1' | 'p2', 'model' | 'habits'>,
   /** What each term of `standing()` is worth, in HP bars. */
   weights: weightsJson as Weights,
   /** Other weights for one side only, to duel two judges. */
@@ -163,7 +169,35 @@ function habit(p: Sim, move: string): number | undefined {
 const matchup = (battle: Battle, p: Sim, foes: Sim[]) =>
   foes.reduce((sum, f) => sum + bestDamage(battle, p, f) - bestDamage(battle, f, p) / 2, 0)
 
-function pickTeam(battle: Battle, side: Side): string {
+const teamMembers = (side: Side): Member[] => side.pokemon.map(({ set }) => ({
+  species: set.species, item: set.item, ability: set.ability, moves: set.moves, nature: set.nature, sp: set.evs,
+}))
+
+// A script plays many games with the same two teams, and the odds take hundreds of damage calculations.
+const oddsCache = new Map<string, number[]>()
+function bringOdds(six: Member[], foes: Member[]) {
+  const key = JSON.stringify([six, foes])
+  let p = oddsCache.get(key)
+  if (!p) {
+    if (oddsCache.size >= 50) oddsCache.clear()
+    oddsCache.set(key, p = odds(six, foes, bringJson as BringModel))
+  }
+  return p
+}
+
+/** One arrangement drawn with the model's odds. */
+function drawArrangement(battle: Battle, side: Side): string {
+  const p = bringOdds(teamMembers(side), teamMembers(side.foe))
+  let left = battle.prng.random()
+  let o = 0
+  while (o < p.length - 1 && (left -= p[o]!) >= 0) o++
+  const { lead, back } = arrangements[o]!
+  return `team ${[...lead, ...back].map(i => i + 1).join('')}`
+}
+
+/** The team preview choice: the two leads first, then the two behind them. */
+export function pickTeam(battle: Battle, side: Side): string {
+  if (settings.bring[side.id as 'p1' | 'p2'] === 'model' && side.pokemon.length === 6) return drawArrangement(battle, side)
   const scores = side.pokemon.map(p => matchup(battle, p, side.foe.pokemon))
   const low = Math.min(...scores)
   const range = Math.max(...scores) - low || 1

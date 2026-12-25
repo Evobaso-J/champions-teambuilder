@@ -13,7 +13,7 @@ import { arrangements, odds } from './bring'
 import type { BringModel } from './bring'
 import { gen } from './dex'
 import type { Member } from './dex'
-import { FEATURES, edge, noFeatures, outspeeds, statusFeature, vector } from './positions'
+import { FEATURES, countActive, edge, noFeatures, outspeeds, statusFeature, vector } from './positions'
 import type { Features, Weights } from './positions'
 import { barred, features as optionFeatures, moveOptions, pairFeatures, switchFeatures } from './policy'
 import type { Active, Habits as PickRates, Half, Option, PairFeature, PolicyFeature, Position, SwitchFeature, Team } from './policy'
@@ -592,15 +592,18 @@ function advance(battle: Battle, pick: (side: Side) => string, onRefused?: (side
 
 /**
  * What `s` has in this position: HP and Pokémon left, plus what does not show in HP yet: stat stages,
- * status conditions, who moves first, Tailwind, screens and Trick Room. Without those a set-up move would always look
- * like a wasted turn.
+ * status conditions, who moves first, Tailwind, screens, Trick Room, weather, terrain, items, the Mega still to come
+ * and what holds a Pokémon back. Without those a set-up move would always look like a wasted turn.
+ * `count()` in positions.ts must mean the same by each of them.
  */
-function features(battle: Battle, s: Side): Features {
+export function features(battle: Battle, s: Side): Features {
   const speed = (s: Side) => alive(s.pokemon).reduce((sum, p) => sum + p.storedStats.spe, 0) / Math.max(1, alive(s.pokemon).length)
   const f = noFeatures()
   for (const p of alive(s.pokemon)) {
     f.alive++
     f.hp += p.hp / p.maxhp
+    if (p.item) f.items++
+    if (p.canMegaEvo) f.megaLeft = 1
     if (p.status) f[statusFeature(p.status, p.species.baseStats)]++
     // Stages only last while the Pokémon stays in, and matter most on the stat it attacks with.
     if (p.isActive) {
@@ -616,6 +619,14 @@ function features(battle: Battle, s: Side): Features {
       f.offence += Math.max(p.boosts.atk, p.boosts.spa)
       f.speed += p.boosts.spe
       f.bulk += p.boosts.def + p.boosts.spd
+      countActive(f, {
+        types: p.types,
+        ability: p.ability,
+        moves: p.set.moves,
+        volatiles: p.volatiles,
+        fresh: p.activeMoveActions === 0,
+        stalled: !!p.volatiles.stall,
+      }, battle.field.weather, battle.field.terrain)
     }
   }
   f.alone = Number(f.alive === 1)
@@ -624,6 +635,8 @@ function features(battle: Battle, s: Side): Features {
   f.screen = ['reflect', 'lightscreen', 'auroraveil'].filter(screen => s.sideConditions[screen]).length
   // Trick Room helps the slower team.
   if (battle.field.pseudoWeather.trickroom && speed(s) < speed(s.foe)) f.trickRoom = 1
+  if (f.tailwind) f.tailwindTurns = s.sideConditions.tailwind!.duration!
+  if (f.trickRoom) f.trickRoomTurns = battle.field.pseudoWeather.trickroom!.duration!
   return f
 }
 
@@ -632,7 +645,7 @@ function standing(battle: Battle, side: Side): number {
   // A win is worth more than any position: the learned weights can rate a lead at about 11.
   if (battle.ended) return battle.winner === side.name ? 20 : battle.winner ? -20 : 0
   const weights = settings.weightsBy[side.id as 'p1' | 'p2'] ?? settings.weights
-  const value = (s: Side) => vector(features(battle, s)).reduce((sum, n, i) => sum + n * weights[FEATURES[i]!], 0)
+  const value = (s: Side) => vector(features(battle, s)).reduce((sum, n, i) => sum + n * (weights[FEATURES[i]!] ?? 0), 0)
   return value(side) - value(side.foe)
 }
 
@@ -747,11 +760,15 @@ function plan(battle: Battle, side: Side, mode: 'few' | 'all'): string {
 /** Choices the simulator refused since the module loaded. Tests keep this empty. */
 export const refused: string[] = []
 
-/** Plays one game. Returns 1 when `a` wins, 0 when `b` wins, 0.5 for a tie or a game that never ends. */
-export function playGame(a: Member[], b: Member[], seed: number, debug?: (log: string[]) => void): number {
+/**
+ * Plays one game. Returns 1 when `a` wins, 0 when `b` wins, 0.5 for a tie or a game that never ends.
+ * `onTurn` sees the battle at the start of every turn.
+ */
+export function playGame(a: Member[], b: Member[], seed: number, debug?: (log: string[]) => void, onTurn?: (battle: Battle) => void): number {
   const battle = new Battle({ formatid: FORMAT, seed: [seed, seed >>> 8, seed >>> 16, 1].map(x => x & 0xffff).join(',') as PRNGSeed })
   battle.setPlayer('p1', { name: 'a', team: a.map(toSet) })
   battle.setPlayer('p2', { name: 'b', team: b.map(toSet) })
+  let turn = 0
   for (let step = 0; !battle.ended && step < 400; step++) {
     advance(
       battle,
@@ -761,6 +778,10 @@ export function playGame(a: Member[], b: Member[], seed: number, debug?: (log: s
       },
       (side, choice) => refused.push(`${side.choice.error} << ${choice}`),
     )
+    if (battle.turn > turn && !battle.ended) {
+      turn = battle.turn
+      onTurn?.(battle)
+    }
   }
   if (debug) debug(battle.log)
   return battle.winner === 'a' ? 1 : battle.winner === 'b' ? 0 : 0.5

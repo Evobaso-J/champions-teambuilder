@@ -143,8 +143,12 @@ whatever order the workers finish in.
   `pnpm tournaments` saves the regulation's tournaments from Limitless (full team sheets with natures,
   pairings and winners), and `pnpm validate --tournaments` simulates those matches in place of ladder
   games. On 981 best-of-three matches of 10 tournaments the site's bot reaches AUC 0.570 (95% 0.534 to
-  0.606), the species table 0.567, the two added 0.592; its percentages overstate: the matches it gives
-  at 76% are won 60% of the time, those at 17% are won 37%.
+  0.606), the species table 0.567, the two added 0.592. A rate from 10 games overstates: the matches it
+  gives at 76% are won 60% of the time, those at 17% are won 37%. Most of that is the luck of 10 games,
+  not the bot: luck is 64% of the spread between the simulated rates, and `pnpm validate` reports what
+  is left with it taken out. A simulated point over 50% is then worth 0.90 real ones on these matches
+  (95% 0.44 to 1.43), against 0.32 as measured (0.16 to 0.49). The site states that luck as the margin
+  next to its win rate, so the win rate itself is shown as simulated.
   Mirror duels (`pnpm duel`) say which bot beats which, not which rates teams better: the planner wins
   85% of them against the model alone and is only this much better here.
 - Run `pnpm baseline` after `pnpm meta` or after any change to the bot.

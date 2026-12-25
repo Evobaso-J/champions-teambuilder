@@ -38,6 +38,8 @@ export function damage(battle: Battle, attacker: Sim, defender: Sim, move: strin
     return new Pokemon(gen, calcName(mega ?? p.species), {
       level: 50, item: p.item ? p.getItem().name : undefined, ability: mega?.abilities[0] ?? p.getAbility().name,
       nature: p.set.nature, evs: p.set.evs, boosts: p.boosts, curHP: p.hp,
+      // Supreme Overlord grows with the allies that have fainted.
+      alliesFainted: p.side.totalFainted,
     })
   }
   try {
@@ -46,7 +48,9 @@ export function damage(battle: Battle, attacker: Sim, defender: Sim, move: strin
       weather: WEATHER[battle.field.weather as keyof typeof WEATHER],
       terrain: TERRAIN[battle.field.terrain as keyof typeof TERRAIN],
     })
-    const [lo, hi] = calculate(gen, mon(attacker), mon(defender), new Move(gen, move), field).range()
+    // The calculator rates Last Respects at its base power: it gains 50 for every ally that has fainted.
+    const overrides = toID(move) === 'lastrespects' ? { basePower: 50 * (1 + attacker.side.totalFainted) } : undefined
+    const [lo, hi] = calculate(gen, mon(attacker), mon(defender), new Move(gen, move, { overrides }), field).range()
     return (lo + hi) / 2 / defender.maxhp
   }
   catch {

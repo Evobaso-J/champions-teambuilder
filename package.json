@@ -26,6 +26,7 @@
     "duel": "jiti scripts/duel.ts",
     "blunders": "jiti scripts/blunders.ts",
     "replays": "node scripts/replays.mjs",
+    "tournaments": "node scripts/tournaments.mjs",
     "spreads": "jiti scripts/spreads.mjs",
     "validate": "jiti scripts/validate.ts",
     "ladder": "jiti scripts/ladder.ts",

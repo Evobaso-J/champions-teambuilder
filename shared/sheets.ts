@@ -124,6 +124,21 @@ export function score(rows: Omit<Row, 'id'>[]) {
 }
 
 /**
+ * How much of a simulated edge over 50% shows in the results: the slope of results on predictions.
+ * A rate from few games is partly luck, which flattens the slope: `clean` takes that luck out, as if
+ * every matchup had been played without end, and `luck` is its share of the spread between predictions.
+ */
+export function edge(rows: Omit<Row, 'id'>[], games: number) {
+  const mean = (f: (r: Omit<Row, 'id'>) => number) => rows.reduce((sum, r) => sum + f(r), 0) / rows.length
+  const [prediction, real] = [mean(r => r.prediction), mean(r => r.real)]
+  const together = mean(r => (r.prediction - prediction) * (r.real - real))
+  const spread = mean(r => (r.prediction - prediction) ** 2)
+  // The luck in a rate p measured over n games, estimated without bias from the rate itself.
+  const luck = mean(r => r.prediction * (1 - r.prediction) / (games - 1))
+  return { raw: together / spread, clean: together / (spread - luck), luck: luck / spread }
+}
+
+/**
  * 95% interval of each number `stat` returns, over 2000 resamples of `rows` with replacement.
  * Seeded, so the same rows always give the same interval.
  */

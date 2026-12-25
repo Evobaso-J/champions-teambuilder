@@ -8,7 +8,7 @@ import { availableParallelism } from 'node:os'
 import { basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Member } from '../shared/dex'
-import { auc, bootstrap, compare, readSheet, score } from '../shared/sheets'
+import { auc, bootstrap, compare, edge, readSheet, score } from '../shared/sheets'
 import type { Row, Spread } from '../shared/sheets'
 import { playGame, playable, refused, settings } from '../shared/sim'
 import type { PolicyMode } from '../shared/sim'
@@ -157,6 +157,13 @@ async function main() {
   console.log(`AUC: ${auc(rows).toFixed(3)} (95% ${interval![0].toFixed(3)} to ${interval![1].toFixed(3)})`)
   console.log(`accuracy: ${percent(accuracy)} (± ${(196 * Math.sqrt(accuracy * (1 - accuracy) / n)).toFixed(1)})`)
   console.log(`Brier score: ${brier.toFixed(3)} (always 0.5: 0.250)`)
+  if (games > 1) {
+    const { raw, clean, luck } = edge(rows, games)
+    const [rawInterval, cleanInterval] = bootstrap(rows, (sample) => { const e = edge(sample, games); return [e.raw, e.clean] })
+    const range = (i: [number, number]) => `95% ${i[0].toFixed(2)} to ${i[1].toFixed(2)}`
+    console.log(`a simulated point over 50% is worth ${raw.toFixed(2)} real ones (${range(rawInterval!)}); with the luck of ${games} games taken out, ${clean.toFixed(2)} (${range(cleanInterval!)})`)
+    console.log(`luck of ${games} games: ${percent(luck)} of the spread between simulated win rates`)
+  }
   console.log(`refused choices: ${done.reduce((sum, d) => sum + d.refused, 0)}`)
   const cpu = done.reduce((sum, d) => sum + d.ms, 0)
   console.log(`ms per game: ${(cpu / (jobs.length * games)).toFixed(0)} inside a worker, ${(wall / (jobs.length * games)).toFixed(0)} overall with ${workers} workers`)

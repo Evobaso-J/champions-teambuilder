@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { SP_TOTAL, emptySp, meta } from './dex'
-import { auc, compare, defaultSpread, parseSpread, readSheet, roleNature } from './sheets'
+import { auc, compare, defaultSpread, edge, parseSpread, readSheet, roleNature } from './sheets'
+import { mulberry32 } from './field'
 
 describe('readSheet', () => {
   const usual = meta.pokemon.find(p => p.name === 'Rillaboom')!
@@ -99,5 +100,23 @@ describe('auc', () => {
     const rows = [[1, 0.8], [1, 0.5], [0, 0.5], [0, 0.2]].map(([real, prediction]) => ({ real: real!, prediction: prediction! }))
     // Four won/lost pairs: three ranked right and one tie.
     expect(auc(rows)).toBe(0.875)
+  })
+})
+
+describe('edge', () => {
+  it('finds the whole edge of a true simulator once the luck of few games is taken out', () => {
+    const random = mulberry32(3)
+    const rows = Array.from({ length: 20000 }, (_, i) => {
+      const chance = [0.3, 0.5, 0.7][i % 3]!
+      const wins = Array.from({ length: 10 }, () => Number(random() < chance)).reduce((a, b) => a + b, 0)
+      return { real: Number(random() < chance), prediction: wins / 10 }
+    })
+    const { raw, clean, luck } = edge(rows, 10)
+    expect(raw).toBeGreaterThan(0.45)
+    expect(raw).toBeLessThan(0.65)
+    expect(clean).toBeGreaterThan(0.9)
+    expect(clean).toBeLessThan(1.1)
+    expect(luck).toBeGreaterThan(0.35)
+    expect(luck).toBeLessThan(0.55)
   })
 })

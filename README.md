@@ -83,9 +83,12 @@ whatever order the workers finish in.
 - A position is scored on HP and Pokémon left (and apart: the HP on the field, the healthiest Pokémon,
   being down to the last one), stat stages, status conditions (a burn on a physical attacker counted
   apart), how many pairs on the field move first or hit with a super effective or resisted own type,
-  Tailwind, screens and Trick Room. The replay reader only knows base Speed, the simulator the real one.
+  Tailwind, screens and Trick Room with the turns they still last, Speed doubled by the weather, moves
+  the weather or the terrain strengthens or weakens, items still held, the Mega still to come, and what
+  holds a Pokémon back (Taunt, Encore, confusion, Leech Seed, a Protect just used) or shields it
+  (Substitute). The replay reader only knows base Speed, the simulator the real one.
   The weights are in `shared/weights.json`, fitted by `pnpm train` on who won the cached games
-  (72.2% of held-out positions called right; 70.4% with the earlier hand-set weights). It writes a
+  (72.4% of held-out positions called right; 70.4% with the earlier hand-set weights). It writes a
   candidate to `.replays/weights.json`; compare it with `pnpm duel 100 few few --guide=candidates,candidates --weights=.replays/weights.json,`
   before adopting it with `--out=shared/weights.json`.
 - `pnpm policy` learns from the cached games which move a player picks given the position (partner,

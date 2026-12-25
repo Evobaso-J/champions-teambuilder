@@ -17,21 +17,30 @@ const ENOUGH = 200
 
 const sigmoid = (z: number) => 1 / (1 + Math.exp(-z))
 
-/** Logistic regression without intercept, by gradient descent. */
+/**
+ * Logistic regression without intercept, by Newton's method. The loss is convex, so it ends where
+ * gradient descent did, in a few steps where that took half an hour.
+ */
 function fit(samples: Sample[]) {
-  const w = samples[0]!.x.map(() => 0)
-  // A step this short cannot overshoot: the loss is no more curved than a quarter of the mean squared norm.
-  const step = 1 / (samples.reduce((sum, s) => sum + dot(s.x, s.x), 0) / samples.length / 4 + L2)
-  for (let iterations = 1; iterations <= 200_000; iterations++) {
+  let w = samples[0]!.x.map(() => 0)
+  for (let iterations = 1; iterations <= 100; iterations++) {
     const gradient = w.map(v => L2 * v)
+    const hessian = w.map((_, i) => w.map((_, j) => (i === j ? L2 : 0)))
     for (const { x, y } of samples) {
-      const error = (sigmoid(dot(w, x)) - y) / samples.length
-      for (let i = 0; i < w.length; i++) gradient[i]! += error * x[i]!
+      const p = sigmoid(dot(w, x))
+      const error = (p - y) / samples.length
+      const curve = p * (1 - p) / samples.length
+      for (let i = 0; i < w.length; i++) {
+        if (!x[i]) continue
+        gradient[i]! += error * x[i]!
+        for (let j = 0; j < w.length; j++) hessian[i]![j]! += curve * x[i]! * x[j]!
+      }
     }
-    for (let i = 0; i < w.length; i++) w[i]! -= step * gradient[i]!
     if (gradient.every(g => Math.abs(g) < 1e-6)) return { w, iterations }
+    const step = invert(hessian).map(row => dot(row, gradient))
+    w = w.map((v, i) => v - step[i]!)
   }
-  throw new Error('gradient descent did not converge')
+  throw new Error('the fit did not converge')
 }
 
 /**

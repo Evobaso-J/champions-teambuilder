@@ -20,5 +20,20 @@
   "alone": -0.721,
   "bestHp": 1.264,
   "matchup": 0.174,
-  "resisted": -0.204
+  "resisted": -0.204,
+  "weatherSpeed": 0,
+  "weatherPower": 0,
+  "weatherDamp": 0,
+  "terrainPower": 0,
+  "tailwindTurns": 0,
+  "trickRoomTurns": 0,
+  "items": 0,
+  "megaLeft": 0,
+  "taunt": 0,
+  "encore": 0,
+  "confusion": 0,
+  "leechSeed": 0,
+  "substitute": 0,
+  "fakeOut": 0,
+  "stalled": 0
 }

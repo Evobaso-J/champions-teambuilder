@@ -2,6 +2,7 @@
 // replay cache (pnpm replays), plays each pair of teams with the bot and compares with who won.
 // Usage: pnpm validate [matchups=300] [gamesPerMatchup=10] [plan=all] [--workers=N] [--weights=file.json] [--policy=off|sample|best]
 // `pnpm validate --compare=a.json,b.json` plays nothing: it compares two earlier runs on the same matchups.
+// `pnpm validate --tournaments` takes the matchups from tournament matches (pnpm tournaments) instead of ladder replays.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
 import { basename } from 'node:path'
@@ -27,6 +28,46 @@ const policyFlag = process.argv.find(a => a.startsWith('--policy='))
 const policy = policyFlag?.slice('--policy='.length) as PolicyMode | undefined
 if (policy) settings.policy = { p1: policy, p2: policy }
 const flags = [weightsFlag, policyFlag].filter(f => f !== undefined)
+
+interface Sheet { player: string, decklist?: { id: string, item: string | null, ability: string, attacks: string[], nature: string | null }[] }
+interface Tournament { id: string, standings: Sheet[], pairings: { round: number, phase: number, player1: string, player2?: string, winner: string | number }[] }
+type Read = ReturnType<typeof readSheet>
+interface Match { id: string, real: number, a: Read, b: Read }
+
+/** A Limitless team sheet as a team. Unlike a replay's sheet it states the nature, so that one is kept. */
+function readDecklist(decklist: NonNullable<Sheet['decklist']>, spreads: Record<string, Spread>): Read {
+  const read = readSheet(decklist.map(m => `|${m.id}|${m.item ?? ''}|${m.ability}|${m.attacks.join(',')}`).join(']'), spreads)
+  read.team.forEach((member, i) => (member.nature = decklist[i]!.nature || member.nature))
+  return read
+}
+
+/** Every tournament match with a winner and both team sheets, oldest tournament first. */
+function tournamentMatches(spreads: Record<string, Spread>): Match[] {
+  const file = new URL('../.replays/tournaments.json', import.meta.url)
+  if (!existsSync(file)) throw new Error('no tournaments on disk: run pnpm tournaments first')
+  return (JSON.parse(readFileSync(file, 'utf8')) as Tournament[]).flatMap(({ id, standings, pairings }) => {
+    const sheets = new Map(standings.flatMap(s => (s.decklist?.length ? [[s.player, s.decklist] as const] : [])))
+    return pairings.flatMap(({ round, phase, player1, player2, winner }) => {
+      const [a, b] = [sheets.get(player1), sheets.get(player2 ?? '')]
+      // A bye, a tie or a double loss has no winner's name.
+      if (!a || !b || (winner !== player1 && winner !== player2)) return []
+      return [{ id: `${id}-${phase}-${round}-${player1}-${player2}`, real: winner === player1 ? 1 : 0, a: readDecklist(a, spreads), b: readDecklist(b, spreads) }]
+    })
+  })
+}
+
+/** Every replay with a winner and both team sheets, by id. */
+function replayMatches(spreads: Record<string, Spread>): Match[] {
+  return readReplays(BO3)
+    .flatMap(({ id, log }) => {
+      const sheets = ['p1', 'p2'].map(p => log.find(l => l.startsWith(`|showteam|${p}|`))?.split('|').slice(3).join('|'))
+      const winner = log.find(l => l.startsWith('|win|'))?.slice(5)
+      const seat = ['p1', 'p2'].findIndex(p => log.some(l => l.startsWith(`|player|${p}|${winner}|`)))
+      return sheets[0] && sheets[1] && winner && seat >= 0 ? [{ id, real: seat === 0 ? 1 : 0, sheets: sheets as string[] }] : []
+    })
+    .sort((x, y) => (x.id < y.id ? -1 : 1))
+    .map(({ id, real, sheets }) => ({ id, real, a: readSheet(sheets[0]!, spreads), b: readSheet(sheets[1]!, spreads) }))
+}
 
 function run({ index, a, b, games, plan }: Job): Done {
   settings.plan = { p1: plan, p2: plan }
@@ -70,37 +111,28 @@ async function main() {
   const compared = process.argv.find(a => a.startsWith('--compare='))
   if (compared) return printComparison(compared.slice('--compare='.length).split(','))
   const flag = process.argv.find(a => a.startsWith('--workers='))
-  const args = process.argv.slice(2).filter(a => a !== flag && !flags.includes(a))
+  const tournaments = process.argv.includes('--tournaments')
+  const args = process.argv.slice(2).filter(a => a !== flag && a !== '--tournaments' && !flags.includes(a))
   const matchups = Number(args[0] ?? 300)
   const games = Number(args[1] ?? 10)
   const plan = (args[2] ?? 'all') as Mode
   const workers = Number(flag?.split('=')[1] ?? availableParallelism())
 
-  const eligible = readReplays(BO3)
-    .flatMap(({ id, log }) => {
-      const sheets = ['p1', 'p2'].map(p => log.find(l => l.startsWith(`|showteam|${p}|`))?.split('|').slice(3).join('|'))
-      const winner = log.find(l => l.startsWith('|win|'))?.slice(5)
-      return sheets[0] && sheets[1] && winner ? [{ id, log, winner, sheets: sheets as string[] }] : []
-    })
-    .sort((x, y) => (x.id < y.id ? -1 : 1))
-    .slice(0, matchups)
-
   // Written by `pnpm spreads`.
   const spreadsFile = new URL('../.replays/spreads.json', import.meta.url)
   const spreads: Record<string, Spread> = existsSync(spreadsFile) ? JSON.parse(readFileSync(spreadsFile, 'utf8')) : {}
+  const eligible = (tournaments ? tournamentMatches(spreads) : replayMatches(spreads)).slice(0, matchups)
 
   const jobs: Job[] = []
   let roleNatures = 0
   let roleSpreads = 0
   let members = 0
-  for (const { id, log, winner, sheets } of eligible) {
-    const seat = ['p1', 'p2'].findIndex(p => log.some(l => l.startsWith(`|player|${p}|${winner}|`)))
-    const [a, b] = sheets.map(sheet => readSheet(sheet, spreads))
-    if (seat < 0 || !playable(a!.team) || !playable(b!.team)) continue
-    roleNatures += a!.roleNatures + b!.roleNatures
-    roleSpreads += a!.roleSpreads + b!.roleSpreads
-    members += a!.team.length + b!.team.length
-    jobs.push({ index: jobs.length, id, real: seat === 0 ? 1 : 0, a: a!.team, b: b!.team, games, plan })
+  for (const { id, real, a, b } of eligible) {
+    if (!playable(a.team) || !playable(b.team)) continue
+    roleNatures += a.roleNatures + b.roleNatures
+    roleSpreads += a.roleSpreads + b.roleSpreads
+    members += a.team.length + b.team.length
+    jobs.push({ index: jobs.length, id, real, a: a.team, b: b.team, games, plan })
   }
 
   const start = Date.now()
@@ -112,8 +144,8 @@ async function main() {
     return prediction == null ? [] : [{ id, real, prediction }]
   })
   const n = rows.length
-  if (!n) throw new Error('no matchup to score: run pnpm replays first')
-  const out = `${['validate', weightsFile && basename(weightsFile, '.json'), policy && `policy-${policy}`].filter(Boolean).join('-')}.json`
+  if (!n) throw new Error('no matchup to score: run pnpm replays or pnpm tournaments first')
+  const out = `${['validate', tournaments && 'tournaments', weightsFile && basename(weightsFile, '.json'), policy && `policy-${policy}`].filter(Boolean).join('-')}.json`
   writeFileSync(new URL(`../.replays/${out}`, import.meta.url), JSON.stringify(rows) + '\n')
 
   const { accuracy, brier } = score(rows)

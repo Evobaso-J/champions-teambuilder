@@ -16,6 +16,7 @@ pnpm playbook   # refresh shared/playbook.json: players' habits from those repla
 pnpm spreads    # nature and stat points from Pikalytics for species outside the meta, for validate
 pnpm validate   # how well simulated win rates predict real results (--compare=a.json,b.json: two runs)
 pnpm ladder     # does a team's simulated win rate against the field follow the rating its players reach
+pnpm tournaments # cache the regulation's tournaments from Limitless in .replays/, for validate --tournaments
 pnpm train      # learn the position weights from those replays, into .replays/weights.json
 pnpm policy     # learn which move players pick in a position, into .replays/policy.json
 pnpm bring      # learn which two players lead and which two wait behind them, into .replays/bring.json
@@ -139,6 +140,11 @@ whatever order the workers finish in.
   rate follows their mean rating. Rank correlation, with 0.83 the most a perfect simulator could show:
   0.07 for the bot on habits alone, 0.22 with the learned model picking the moves, 0.27 for the site's
   bot (95% 0.00 to 0.52, 60 games a team); a plain table of how its species do in other teams reaches 0.43.
+  `pnpm tournaments` saves the regulation's tournaments from Limitless (full team sheets with natures,
+  pairings and winners), and `pnpm validate --tournaments` simulates those matches in place of ladder
+  games. On 981 best-of-three matches of 10 tournaments the site's bot reaches AUC 0.570 (95% 0.534 to
+  0.606), the species table 0.567, the two added 0.592; its percentages overstate: the matches it gives
+  at 76% are won 60% of the time, those at 17% are won 37%.
   Mirror duels (`pnpm duel`) say which bot beats which, not which rates teams better: the planner wins
   85% of them against the model alone and is only this much better here.
 - Run `pnpm baseline` after `pnpm meta` or after any change to the bot.

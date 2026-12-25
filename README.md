@@ -83,9 +83,12 @@ whatever order the workers finish in.
 - A position is scored on HP and Pokémon left (and apart: the HP on the field, the healthiest Pokémon,
   being down to the last one), stat stages, status conditions (a burn on a physical attacker counted
   apart), how many pairs on the field move first or hit with a super effective or resisted own type,
-  Tailwind, screens and Trick Room. The replay reader only knows base Speed, the simulator the real one.
+  Tailwind, screens and Trick Room with the turns they still last, Speed doubled by the weather, moves
+  the weather or the terrain strengthens or weakens, items still held, the Mega still to come, and what
+  holds a Pokémon back (Taunt, Encore, confusion, Leech Seed, a Protect just used) or shields it
+  (Substitute). The replay reader only knows base Speed, the simulator the real one.
   The weights are in `shared/weights.json`, fitted by `pnpm train` on who won the cached games
-  (72.2% of held-out positions called right; 70.4% with the earlier hand-set weights). It writes a
+  (72.4% of held-out positions called right; 70.4% with the earlier hand-set weights). It writes a
   candidate to `.replays/weights.json`; compare it with `pnpm duel 100 few few --guide=candidates,candidates --weights=.replays/weights.json,`
   before adopting it with `--out=shared/weights.json`.
 - `pnpm policy` learns from the cached games which move a player picks given the position (partner,
@@ -105,9 +108,11 @@ whatever order the workers finish in.
   the replays change; `--no-cache` computes them again.
 - `pnpm bring` learns from the cached games which two of six a player leads and which two wait behind them,
   given both team sheets and the earlier games of the series, and reports on held-out games how often it
-  guesses them. The bot does not use it yet.
+  guesses them. It writes the model to `.replays/bring.json`; copy it to `shared/bring.json` and the bot
+  draws its four and its leads from it (`settings.bring`, `model` by default; `habits` is the older rule).
+  Compare the two with `pnpm duel 20 none none --bring=model,habits`.
 - `models/` keeps the fitted models the bot does not play with yet, so a training run is not lost with the
-  `.replays/` cache: `bring.json` (`pnpm bring`), `policy-switch.json` (`pnpm policy --switch`) and `policy-series-switch.json` (`pnpm policy --series --switch`).
+  `.replays/` cache: `policy-switch.json` (`pnpm policy --switch`) and `policy-series-switch.json` (`pnpm policy --series --switch`).
 - `settings.guide` says how the planner uses that model: `candidates` also tries the likeliest
   moves together, `opponent` supposes both sides play the likeliest one while looking ahead, `on` does both,
   `switch` is `candidates` plus, per Pokémon, the switch the switch model finds likeliest (the default;
@@ -157,7 +162,7 @@ whatever order the workers finish in.
 
 1. Change `scripts/regulation.mjs`.
 2. Run `pnpm replays`, `pnpm meta`, `pnpm spreads`, `pnpm playbook` and `pnpm learnsets`.
-3. Once it has enough games, run `pnpm policy --pair --save` and `pnpm policy --switch --save`. Run `pnpm bring`.
+3. Once it has enough games, run `pnpm policy --pair --save` and `pnpm policy --switch --save`. Run `pnpm bring` and copy `.replays/bring.json` to `shared/bring.json`.
 
 The general weights in `shared/policy.json` carry over: they stay as the starting model until that
 refit, which also rebuilds the rates in `shared/habits.json`.

@@ -9,9 +9,11 @@
 import { Battle } from '@pkmn/sim'
 import type { PRNGSeed } from '@pkmn/sim'
 import { Field, Move, Pokemon, calculate, toID } from '@smogon/calc'
+import { arrangements, odds } from './bring'
+import type { BringModel } from './bring'
 import { gen } from './dex'
 import type { Member } from './dex'
-import { FEATURES, edge, noFeatures, outspeeds, statusFeature, vector } from './positions'
+import { FEATURES, countActive, edge, noFeatures, outspeeds, statusFeature, vector } from './positions'
 import type { Features, Weights } from './positions'
 import { barred, features as optionFeatures, moveOptions, pairFeatures, switchFeatures } from './policy'
 import type { Active, Habits as PickRates, Half, Option, PairFeature, PolicyFeature, Position, SwitchFeature, Team } from './policy'
@@ -20,6 +22,7 @@ import weightsJson from './weights.json'
 import playbookJson from './playbook.json'
 import policyJson from './policy.json'
 import habitsJson from './habits.json'
+import bringJson from './bring.json'
 
 type Sim = Battle['sides'][number]['pokemon'][number]
 type Side = Battle['sides'][number]
@@ -37,11 +40,16 @@ const toSet = (m: Member) => ({
 const estimates = new Map<string, number>()
 /** Everything `damage()` reads of a Pokémon. */
 const seen = (p: Sim) => [p.canMegaEvo || '', p.species.id, p.item, p.ability, p.set.nature, Object.values(p.set.evs ?? {}).join(),
-  Object.values(p.boosts).join(), p.hp, p.maxhp, p.side.totalFainted].join('|')
+  Object.values(p.boosts).join(), p.hp, p.maxhp, p.side.totalFainted, p.status].join('|')
+// shortcut: Friend Guard is the only ability of the regulation that changes a partner's damage,
+// add Power Spot, Battery and Steely Spirit when a regulation brings their holders.
+const guarded = (p: Sim) => p.isActive && p.side.active.some(a => a && a !== p && !a.fainted && a.ability === 'friendguard')
+const SCREENS = ['reflect', 'lightscreen', 'auroraveil']
 
 /** Average damage of `move` as a fraction of the defender's full HP, from the current battle state. */
 export function damage(battle: Battle, attacker: Sim, defender: Sim, move: string): number {
-  const key = `${seen(attacker)}>${seen(defender)}>${move}|${battle.field.weather}|${battle.field.terrain}`
+  const screens = SCREENS.map(screen => Number(!!defender.side.sideConditions[screen])).join('')
+  const key = `${seen(attacker)}>${seen(defender)}|${guarded(defender)}|${screens}>${move}|${battle.field.weather}|${battle.field.terrain}`
   let estimate = estimates.get(key)
   if (estimate === undefined) {
     // A long run of games would otherwise keep every state it ever met.
@@ -58,6 +66,8 @@ function calculated(battle: Battle, attacker: Sim, defender: Sim, move: string):
     return new Pokemon(gen, calcName(mega ?? p.species), {
       level: 50, item: p.item ? p.getItem().name : undefined, ability: mega?.abilities[0] ?? p.getAbility().name,
       nature: p.set.nature, evs: p.set.evs, boosts: p.boosts, curHP: p.hp,
+      // A burn halves physical hits, and Guts or Facade turn a status condition into power.
+      status: p.status as 'brn' | '',
       // Supreme Overlord grows with the allies that have fainted.
       alliesFainted: p.side.totalFainted,
     })
@@ -67,6 +77,12 @@ function calculated(battle: Battle, attacker: Sim, defender: Sim, move: string):
       gameType: 'Doubles',
       weather: WEATHER[battle.field.weather as keyof typeof WEATHER],
       terrain: TERRAIN[battle.field.terrain as keyof typeof TERRAIN],
+      defenderSide: {
+        isReflect: !!defender.side.sideConditions.reflect,
+        isLightScreen: !!defender.side.sideConditions.lightscreen,
+        isAuroraVeil: !!defender.side.sideConditions.auroraveil,
+        isFriendGuard: guarded(defender),
+      },
     })
     // The calculator rates Last Respects at its base power: it gains 50 for every ally that has fainted.
     const overrides = toID(move) === 'lastrespects' ? { basePower: 50 * (1 + attacker.side.totalFainted) } : undefined
@@ -117,6 +133,8 @@ export type GuideMode = 'off' | 'candidates' | 'opponent' | 'on' | 'random' | 's
  * Closer to how people play (pnpm blunders) but not stronger: 48.1% of 1000 against `switch`.
  * `switchOdds`: `switch` offers that only when the model's p(switch) for the slot is at least this.
  * `depth` per side is how many turns the planner plays ahead, `tries` how often it tries each option with different luck.
+ * `bring` per side: who picks the four of six and the two leads. `model`: drawn with the odds of shared/bring.json
+ * (`pnpm bring`). `habits`: by how often players bring and lead each Pokémon, and by the matchup.
  */
 export const settings = {
   playbook: true,
@@ -129,6 +147,7 @@ export const settings = {
   switchOdds: 0,
   depth: { p1: 2, p2: 2 } as Record<'p1' | 'p2', number>,
   tries: 3,
+  bring: { p1: 'model', p2: 'model' } as Record<'p1' | 'p2', 'model' | 'habits'>,
   /** What each term of `standing()` is worth, in HP bars. */
   weights: weightsJson as Weights,
   /** Other weights for one side only, to duel two judges. */
@@ -150,7 +169,35 @@ function habit(p: Sim, move: string): number | undefined {
 const matchup = (battle: Battle, p: Sim, foes: Sim[]) =>
   foes.reduce((sum, f) => sum + bestDamage(battle, p, f) - bestDamage(battle, f, p) / 2, 0)
 
-function pickTeam(battle: Battle, side: Side): string {
+const teamMembers = (side: Side): Member[] => side.pokemon.map(({ set }) => ({
+  species: set.species, item: set.item, ability: set.ability, moves: set.moves, nature: set.nature, sp: set.evs,
+}))
+
+// A script plays many games with the same two teams, and the odds take hundreds of damage calculations.
+const oddsCache = new Map<string, number[]>()
+function bringOdds(six: Member[], foes: Member[]) {
+  const key = JSON.stringify([six, foes])
+  let p = oddsCache.get(key)
+  if (!p) {
+    if (oddsCache.size >= 50) oddsCache.clear()
+    oddsCache.set(key, p = odds(six, foes, bringJson as BringModel))
+  }
+  return p
+}
+
+/** One arrangement drawn with the model's odds. */
+function drawArrangement(battle: Battle, side: Side): string {
+  const p = bringOdds(teamMembers(side), teamMembers(side.foe))
+  let left = battle.prng.random()
+  let o = 0
+  while (o < p.length - 1 && (left -= p[o]!) >= 0) o++
+  const { lead, back } = arrangements[o]!
+  return `team ${[...lead, ...back].map(i => i + 1).join('')}`
+}
+
+/** The team preview choice: the two leads first, then the two behind them. */
+export function pickTeam(battle: Battle, side: Side): string {
+  if (settings.bring[side.id as 'p1' | 'p2'] === 'model' && side.pokemon.length === 6) return drawArrangement(battle, side)
   const scores = side.pokemon.map(p => matchup(battle, p, side.foe.pokemon))
   const low = Math.min(...scores)
   const range = Math.max(...scores) - low || 1
@@ -545,15 +592,18 @@ function advance(battle: Battle, pick: (side: Side) => string, onRefused?: (side
 
 /**
  * What `s` has in this position: HP and Pokémon left, plus what does not show in HP yet: stat stages,
- * status conditions, who moves first, Tailwind, screens and Trick Room. Without those a set-up move would always look
- * like a wasted turn.
+ * status conditions, who moves first, Tailwind, screens, Trick Room, weather, terrain, items, the Mega still to come
+ * and what holds a Pokémon back. Without those a set-up move would always look like a wasted turn.
+ * `count()` in positions.ts must mean the same by each of them.
  */
-function features(battle: Battle, s: Side): Features {
+export function features(battle: Battle, s: Side): Features {
   const speed = (s: Side) => alive(s.pokemon).reduce((sum, p) => sum + p.storedStats.spe, 0) / Math.max(1, alive(s.pokemon).length)
   const f = noFeatures()
   for (const p of alive(s.pokemon)) {
     f.alive++
     f.hp += p.hp / p.maxhp
+    if (p.item) f.items++
+    if (p.canMegaEvo) f.megaLeft = 1
     if (p.status) f[statusFeature(p.status, p.species.baseStats)]++
     // Stages only last while the Pokémon stays in, and matter most on the stat it attacks with.
     if (p.isActive) {
@@ -569,6 +619,14 @@ function features(battle: Battle, s: Side): Features {
       f.offence += Math.max(p.boosts.atk, p.boosts.spa)
       f.speed += p.boosts.spe
       f.bulk += p.boosts.def + p.boosts.spd
+      countActive(f, {
+        types: p.types,
+        ability: p.ability,
+        moves: p.set.moves,
+        volatiles: p.volatiles,
+        fresh: p.activeMoveActions === 0,
+        stalled: !!p.volatiles.stall,
+      }, battle.field.weather, battle.field.terrain)
     }
   }
   f.alone = Number(f.alive === 1)
@@ -577,6 +635,8 @@ function features(battle: Battle, s: Side): Features {
   f.screen = ['reflect', 'lightscreen', 'auroraveil'].filter(screen => s.sideConditions[screen]).length
   // Trick Room helps the slower team.
   if (battle.field.pseudoWeather.trickroom && speed(s) < speed(s.foe)) f.trickRoom = 1
+  if (f.tailwind) f.tailwindTurns = s.sideConditions.tailwind!.duration!
+  if (f.trickRoom) f.trickRoomTurns = battle.field.pseudoWeather.trickroom!.duration!
   return f
 }
 
@@ -585,7 +645,7 @@ function standing(battle: Battle, side: Side): number {
   // A win is worth more than any position: the learned weights can rate a lead at about 11.
   if (battle.ended) return battle.winner === side.name ? 20 : battle.winner ? -20 : 0
   const weights = settings.weightsBy[side.id as 'p1' | 'p2'] ?? settings.weights
-  const value = (s: Side) => vector(features(battle, s)).reduce((sum, n, i) => sum + n * weights[FEATURES[i]!], 0)
+  const value = (s: Side) => vector(features(battle, s)).reduce((sum, n, i) => sum + n * (weights[FEATURES[i]!] ?? 0), 0)
   return value(side) - value(side.foe)
 }
 
@@ -700,11 +760,15 @@ function plan(battle: Battle, side: Side, mode: 'few' | 'all'): string {
 /** Choices the simulator refused since the module loaded. Tests keep this empty. */
 export const refused: string[] = []
 
-/** Plays one game. Returns 1 when `a` wins, 0 when `b` wins, 0.5 for a tie or a game that never ends. */
-export function playGame(a: Member[], b: Member[], seed: number, debug?: (log: string[]) => void): number {
+/**
+ * Plays one game. Returns 1 when `a` wins, 0 when `b` wins, 0.5 for a tie or a game that never ends.
+ * `onTurn` sees the battle at the start of every turn.
+ */
+export function playGame(a: Member[], b: Member[], seed: number, debug?: (log: string[]) => void, onTurn?: (battle: Battle) => void): number {
   const battle = new Battle({ formatid: FORMAT, seed: [seed, seed >>> 8, seed >>> 16, 1].map(x => x & 0xffff).join(',') as PRNGSeed })
   battle.setPlayer('p1', { name: 'a', team: a.map(toSet) })
   battle.setPlayer('p2', { name: 'b', team: b.map(toSet) })
+  let turn = 0
   for (let step = 0; !battle.ended && step < 400; step++) {
     advance(
       battle,
@@ -714,6 +778,10 @@ export function playGame(a: Member[], b: Member[], seed: number, debug?: (log: s
       },
       (side, choice) => refused.push(`${side.choice.error} << ${choice}`),
     )
+    if (battle.turn > turn && !battle.ended) {
+      turn = battle.turn
+      onTurn?.(battle)
+    }
   }
   if (debug) debug(battle.log)
   return battle.winner === 'a' ? 1 : battle.winner === 'b' ? 0 : 0.5

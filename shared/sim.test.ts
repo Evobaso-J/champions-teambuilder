@@ -118,6 +118,22 @@ describe('playGame', () => {
     expect(sim.refused).toEqual([])
   }, 180_000)
 
+  it('brings four of six, by the model or by habits', () => {
+    const teams = [field[0]!.members, field[1]!.members]
+    for (const bring of ['model', 'habits'] as const) {
+      sim.settings.bring = { p1: bring, p2: bring }
+      expect([0, 0.5, 1]).toContain(playGame(teams[0]!, teams[1]!, 1))
+      const battle = new Battle({ formatid: FORMAT, seed: '1,2,3,4' })
+      for (const [i, seat] of (['p1', 'p2'] as const).entries()) {
+        const team = teams[i]!.map(m => ({ ...m, name: m.species, level: 50, gender: '', evs: m.sp }))
+        battle.setPlayer(seat, { name: seat, team: team as never })
+      }
+      for (const side of battle.sides) expect(sim.pickTeam(battle, side)).toMatch(/^team (?!.*(\d).*\1)[1-6]{4}$/)
+    }
+    sim.settings.bring = { p1: 'model', p2: 'model' }
+    expect(sim.refused).toEqual([])
+  }, 60_000)
+
   it('tells a benched Pokémon that was on the field from one that never was', () => {
     const battle = new Battle({ formatid: FORMAT, seed: '1,2,3,4' })
     const team = STRONG.map(m => ({ ...m, name: m.species, level: 50, gender: '', evs: m.sp }))
@@ -196,6 +212,35 @@ describe('playGame', () => {
     battle.sides[0]!.totalFainted = 2
     expect(sim.damage(battle, basculegion!, target, 'lastrespects')).toBeGreaterThan(2.5 * before[0]!)
     expect(sim.damage(battle, kingambit!, target, 'ironhead')).toBeGreaterThan(1.15 * before[1]!)
+  })
+
+  it('rates a hit by the burn, the screens and the allies around it', () => {
+    const set = (species: string, ability: string, moves: string[]) =>
+      ({ name: species, species, item: '', ability, nature: 'Hardy', moves, level: 50, gender: '', evs: {}, ivs: {} })
+    const battle = new Battle({ formatid: 'championsdoubles' as ID })
+    battle.setPlayer('p1', { name: 'a', team: [set('Garchomp', 'Rough Skin', ['dragonclaw']), set('Conkeldurr', 'Guts', ['drainpunch'])] as never })
+    battle.setPlayer('p2', { name: 'b', team: [set('Incineroar', 'Blaze', ['flareblitz']), set('Maushold', 'Friend Guard', ['followme'])] as never })
+    const [garchomp, conkeldurr] = battle.sides[0]!.pokemon
+    const [target, maushold] = battle.sides[1]!.pokemon
+    const hit = () => sim.damage(battle, garchomp!, target!, 'dragonclaw')
+    const plain = hit()
+    const gutsy = sim.damage(battle, conkeldurr!, target!, 'drainpunch')
+
+    garchomp!.status = 'brn' as ID
+    conkeldurr!.status = 'brn' as ID
+    expect(hit()).toBeCloseTo(plain / 2, 1)
+    expect(sim.damage(battle, conkeldurr!, target!, 'drainpunch')).toBeGreaterThan(1.3 * gutsy)
+    garchomp!.status = '' as ID
+
+    battle.sides[1]!.sideConditions.reflect = {} as never
+    expect(hit()).toBeLessThan(0.75 * plain)
+    delete battle.sides[1]!.sideConditions.reflect
+
+    // Friend Guard works from the field only.
+    expect(hit()).toBeCloseTo(plain, 5)
+    battle.sides[1]!.active = [target!, maushold!]
+    target!.isActive = maushold!.isActive = true
+    expect(hit()).toBeLessThan(0.8 * plain)
   })
 
   it('needs a move on every member', () => {

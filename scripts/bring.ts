@@ -3,8 +3,8 @@
 // older two-step model (which four, then which two of them) and writes it to .replays/bring.json.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { toID } from '@smogon/calc'
-import { arrangements, bringSeriesFeatures, consistent, features, matchup, pairFeatures, pairKey, readChoices } from '../shared/bring'
-import type { Choice as Shown, LeadRates, Rates } from '../shared/bring'
+import { arrangementRow, arrangements, bringSeriesFeatures, consistent, features, logRate, matchup, pairFeatures, pairKey, readChoices } from '../shared/bring'
+import type { BringRates, Choice as Shown, Rates } from '../shared/bring'
 import type { Seat } from '../shared/positions'
 import { groupSeries, histories } from '../shared/series'
 import type { History } from '../shared/series'
@@ -83,7 +83,7 @@ const trainingFours = training.filter(s => s.shown.length === 4)
 const species = (side: Side, i: number) => side.six[i]!.species
 // shortcut: the rates include the choice they help predict in training, which flatters their weights
 // there; leave the series out of its own rates if the held-out numbers ever depend on it.
-const leadRates: LeadRates & { back: Rates } = {
+const leadRates: BringRates = {
   lead: rates(training, s => SLOTS.map(i => [species(s, i), s.lead.includes(i)])),
   back: rates(trainingFours, s => SLOTS.map(i => [species(s, i), s.shown.includes(i) && !s.lead.includes(i)])),
   pair: rates(training, s => arrangements.filter((_, o) => o % 6 === 0).map(({ lead }) => [
@@ -91,8 +91,6 @@ const leadRates: LeadRates & { back: Rates } = {
     lead.every(i => s.lead.includes(i)),
   ])),
 }
-const logRate = (from: Rates, name: string) => Math.log((from[name] ?? from['']!) + 0.01)
-
 /** Takes the mean row away: it changes no probability. */
 function centred(x: number[][]) {
   const centre = x[0]!.map((_, f) => x.reduce((sum, row) => sum + row[f]!, 0) / x.length)
@@ -107,22 +105,10 @@ let trainingOptions = 0
 /** Every column of every arrangement of a side; each model takes its own. */
 function sample(side: Side, test: boolean) {
   const { six, foes, table, rows, history, seat } = side
-  const habit = (from: Rates, set: number[]) => set.reduce((sum, i) => sum + logRate(from, species(side, i)), 0)
-  const summed = (role: string, set: number[]) => Object.fromEntries(Object.keys(rows[0]!).map(k =>
-    [`${role} ${k}`, set.reduce((sum, i) => sum + rows[i]![k as keyof Row], 0)]))
+  pairNames = Object.keys(pairFeatures(six, foes, arrangements[0]!.lead, table, leadRates))
   const x = arrangements.map((arrangement) => {
-    const { lead, back } = arrangement
-    const pair = pairFeatures(six, foes, lead, table, leadRates)
     const series = bringSeriesFeatures(history, seat, six, foes, arrangement, table)
-    const row: Record<string, number> = {
-      'lead habit': habit(leadRates.lead, lead),
-      'back habit': habit(leadRates.back, back),
-      ...summed('lead', lead),
-      ...summed('back', back),
-      ...pair,
-      ...series,
-    }
-    pairNames = Object.keys(pair)
+    const row = arrangementRow(six, foes, arrangement, table, rows, leadRates, series)
     seriesNames = Object.keys(series)
     names = Object.keys(row)
     const values = Object.values(row)

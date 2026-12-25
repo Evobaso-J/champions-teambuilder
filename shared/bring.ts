@@ -160,6 +160,50 @@ export function pairFeatures(six: Member[], foes: Member[], lead: number[], tabl
   }
 }
 
+/** What `pnpm bring` writes: `lead` and `back` rate how often a species takes that place. */
+export type BringRates = LeadRates & { back: Rates }
+export interface BringModel { weights: Record<string, number>, rates: BringRates }
+
+export const logRate = (from: Rates, name: string) => Math.log((from[name] ?? from['']!) + 0.01)
+
+/** Every column of one arrangement. `rows` is `features()`, `series` is `bringSeriesFeatures()`. */
+export function arrangementRow(
+  six: Member[],
+  foes: Member[],
+  { lead, back }: Arrangement,
+  table: Matchup,
+  rows: ReturnType<typeof features>,
+  rates: BringRates,
+  series: ReturnType<typeof bringSeriesFeatures>,
+): Record<string, number> {
+  const habit = (from: Rates, set: number[]) => set.reduce((sum, i) => sum + logRate(from, six[i]!.species), 0)
+  const summed = (role: string, set: number[]) => Object.fromEntries(Object.keys(rows[0]!).map(k =>
+    [`${role} ${k}`, set.reduce((sum, i) => sum + rows[i]![k as BringFeature], 0)]))
+  return {
+    'lead habit': habit(rates.lead, lead),
+    'back habit': habit(rates.back, back),
+    ...summed('lead', lead),
+    ...summed('back', back),
+    ...pairFeatures(six, foes, lead, table, rates),
+    ...series,
+  }
+}
+
+/** The model's odds of each of `arrangements`, in a game with no earlier game in its series. */
+export function odds(six: Member[], foes: Member[], { weights, rates }: BringModel): number[] {
+  const table = matchup(six, foes)
+  const rows = features(six, foes, table)
+  const scores = arrangements.map((arrangement) => {
+    const series = bringSeriesFeatures(undefined, 'p1', six, foes, arrangement, table)
+    const row = arrangementRow(six, foes, arrangement, table, rows, rates, series)
+    return Object.entries(weights).reduce((sum, [name, w]) => sum + w * (row[name] ?? 0), 0)
+  })
+  const top = Math.max(...scores)
+  const exp = scores.map(s => Math.exp(s - top))
+  const total = exp.reduce((sum, v) => sum + v, 0)
+  return exp.map(v => v / total)
+}
+
 const baseSpecies = (member: Member) => dex.species.get(member.species).baseSpecies
 
 /** What the game before says about an arrangement. All 0 in game 1 or when that game is not cached. */

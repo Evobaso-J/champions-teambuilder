@@ -3,7 +3,7 @@
 // For every team (six species) played by enough rated players in the cached replays (pnpm replays),
 // plays it against the field as the site does and compares that win rate with their mean rating.
 // Writes .replays/ladder[-plan-policy].json, to compare two bots on the same teams.
-// Usage: pnpm ladder [gamesPerOpponent=6] [minPlayers=6] [--play=none,best] [--workers=N]
+// Usage: pnpm ladder [gamesPerOpponent=6] [minPlayers=6] [--play=none,best] [--bring=model|habits] [--workers=N]
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
 import { fileURLToPath } from 'node:url'
@@ -23,6 +23,12 @@ if (playFlag) {
   const [plan, policy] = playFlag.split('=')[1]!.split(',') as [typeof settings.plan.p1, typeof settings.policy.p1]
   settings.plan = { p1: plan, p2: plan }
   settings.policy = { p1: policy, p2: policy }
+}
+
+const bringFlag = process.argv.find(a => a.startsWith('--bring='))
+if (bringFlag) {
+  const bring = bringFlag.split('=')[1] as typeof settings.bring.p1
+  settings.bring = { p1: bring, p2: bring }
 }
 
 interface Job { team: number, members: Member[], opponent: number, games: number }
@@ -66,7 +72,7 @@ const half = (player: string) => [...player].reduce((h, c) => (h * 31 + c.charCo
 
 async function main() {
   const flag = process.argv.find(a => a.startsWith('--workers='))
-  const args = process.argv.slice(2).filter(a => a !== flag && a !== playFlag)
+  const args = process.argv.slice(2).filter(a => a !== flag && a !== playFlag && a !== bringFlag)
   const games = Number(args[0] ?? 6)
   const minPlayers = Number(args[1] ?? 6)
   const spreadsFile = new URL('../.replays/spreads.json', import.meta.url)
@@ -106,7 +112,7 @@ async function main() {
 
   const jobs: Job[] = teams.flatMap((t, team) => field.map((_, opponent) => ({ team, members: t.members, opponent, games })))
   const start = Date.now()
-  const done = await parallel<Job, Done>(fileURLToPath(import.meta.url), playFlag ? [playFlag] : [], jobs, Number(flag?.split('=')[1] ?? availableParallelism()))
+  const done = await parallel<Job, Done>(fileURLToPath(import.meta.url), [playFlag, bringFlag].flatMap(f => f ?? []), jobs, Number(flag?.split('=')[1] ?? availableParallelism()))
   const rows = teams.map((t, i) => {
     const mine = done.slice(i * field.length, (i + 1) * field.length)
     return { key: t.key, players: t.players, rating: Math.round(t.rating), halves: t.halves, simulated: mine.reduce((sum, d) => sum + d.wins, 0) / (games * field.length) }

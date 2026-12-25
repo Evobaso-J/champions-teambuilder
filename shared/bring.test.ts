@@ -1,5 +1,8 @@
+// The rule takes bring.json for bring.ts, and its fix would merge the two imports.
+/* eslint-disable import/no-duplicates */
 import { describe, expect, it } from 'vitest'
-import { arrangements, bringSeriesFeatures, consistent, features, matchup, pairFeatures, readChoices } from './bring'
+import { arrangements, bringSeriesFeatures, consistent, features, matchup, odds, pairFeatures, readChoices } from './bring'
+import bringJson from './bring.json'
 import { emptySp } from './dex'
 import type { Member } from './dex'
 import type { History } from './series'
@@ -106,5 +109,24 @@ describe('bringSeriesFeatures', () => {
     for (const past of [undefined, { ...history, number: 1, earlier: [] }, { ...history, number: 3 }]) {
       expect(Object.values(of(past)).every(v => v === 0)).toBe(true)
     }
+  })
+})
+
+describe('odds', () => {
+  const six = [...SIX, mon('Froslass', ['Blizzard'], { item: 'Froslassite' }), mon('Pelipper', ['Hurricane'])]
+
+  it('gives every arrangement a share of 1', () => {
+    const p = odds(six, FOES, bringJson)
+    expect(p).toHaveLength(90)
+    expect(p.every(v => v > 0)).toBe(true)
+    expect(p.reduce((sum, v) => sum + v, 0)).toBeCloseTo(1, 9)
+  })
+
+  it('follows the weights', () => {
+    const p = odds(six, FOES, { weights: { megaLead: 5 }, rates: { lead: { '': 0.3 }, back: { '': 0.3 }, pair: { '': 0.1 } } })
+    // Positions 1 and 4 hold a Mega Stone.
+    const mega = arrangements.map(a => a.lead.includes(1) || a.lead.includes(4))
+    const withIt = p.filter((_, o) => mega[o])
+    expect(Math.min(...withIt)).toBeGreaterThan(Math.max(...p.filter((_, o) => !mega[o])))
   })
 })

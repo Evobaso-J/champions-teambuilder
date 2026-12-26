@@ -271,6 +271,31 @@ describe('playGame', () => {
     expect(ranked[1]!.p).toBe(plain)
   })
 
+  it('values a hit that lands before the foe moves', () => {
+    const set = (species: string, ability: string, moves: string[]) =>
+      ({ name: species, species, item: '', ability, nature: 'Hardy', moves, level: 50, gender: '', evs: {}, ivs: {} })
+    const battle = new Battle({ formatid: 'championsdoubles' as ID })
+    battle.setPlayer('p1', { name: 'a', team: [set('Basculegion', 'Adaptability', ['wavecrash', 'aquajet']), set('Rillaboom', 'Overgrow', ['grassyglide'])] as never })
+    battle.setPlayer('p2', { name: 'b', team: [set('Regieleki', 'Transistor', ['thunderbolt']), set('Farigiraf', 'Armor Tail', ['psychic'])] as never })
+    const [basculegion, rillaboom] = battle.sides[0]!.pokemon
+    const [regieleki, farigiraf] = battle.sides[1]!.pokemon
+    battle.sides[0]!.active = [basculegion!, rillaboom!]
+    battle.sides[1]!.active = [regieleki!, farigiraf!]
+    for (const p of [basculegion, rillaboom, regieleki, farigiraf]) p!.isActive = true
+    const request = { moves: [{ id: 'wavecrash', target: 'normal' }, { id: 'aquajet', target: 'normal' }] }
+    const pick = () => sim.pickMove(battle, battle.sides[0]!, basculegion!, request, new Map())
+
+    // Against a faster foe at full HP the stronger move; once either knocks it out, the one that does so before it attacks.
+    expect(pick()).toBe('move 1 1')
+    regieleki!.hp = Math.floor(regieleki!.maxhp / 10)
+    expect(pick()).toBe('move 2 1')
+
+    // Grassy Glide has priority on Grassy Terrain only, which Armor Tail then stops.
+    expect(sim.damage(battle, rillaboom!, farigiraf!, 'grassyglide')).toBeGreaterThan(0)
+    battle.field.terrain = 'grassyterrain' as ID
+    expect(sim.damage(battle, rillaboom!, farigiraf!, 'grassyglide')).toBe(0)
+  })
+
   it('needs a move on every member', () => {
     expect(playable(STRONG)).toBe(true)
     expect(playable([{ ...STRONG[0]!, moves: [] }])).toBe(false)

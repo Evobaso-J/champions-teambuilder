@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { shrunk } from '~~/shared/calibration'
 import { battleForme } from '~~/shared/dex'
 import playbook from '~~/shared/playbook.json'
 import { WATCHED, field, margin, tally } from '~~/shared/field'
@@ -27,6 +28,13 @@ const high = computed(() => Math.min(100, percent.value + error.value))
 const reading = computed(() =>
   `${percent.value >= target ? 'above' : 'below'}${low.value < target && high.value >= target ? 'Unsure' : 'Sure'}`)
 const caveat = ref(false)
+/** What a simulated rate is worth in real matches, in points: the bot overstates its edge. */
+const real = (rate: number) => Math.round(100 * shrunk(rate))
+/** Over all opponents: the mean of what each one's rate is worth, since the fit is per matchup. */
+const realAll = computed(() => {
+  const played = state.value.opponents.filter(o => o.games)
+  return Math.round(played.reduce((sum, o) => sum + shrunk(o.wins / o.games), 0) / (played.length || 1) * 100)
+})
 
 const rows = computed(() => field
   .map((o, index) => ({ index, names: o.members.map(m => m.species).join(', '), ...state.value.opponents[index]! }))
@@ -179,6 +187,9 @@ watch(() => state.value.games, (games) => {
       </div>
       <p class="mt-0.5 text-xs leading-[18px] text-toned">
         {{ opp.names }}
+      </p>
+      <p class="mt-1 text-sm text-toned">
+        {{ t('winrate.real', { percent: real(opp.wins / opp.games) }) }}
       </p>
     </div>
     <div
@@ -377,6 +388,9 @@ watch(() => state.value.games, (games) => {
       </p>
       <p class="font-medium">
         {{ t(`winrate.${reading}`, { target }) }}
+      </p>
+      <p class="text-sm text-toned">
+        {{ t('winrate.real', { percent: realAll }) }}
       </p>
       <!-- Drawn from the three numbers the list below states in words. -->
       <div

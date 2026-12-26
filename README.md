@@ -17,6 +17,7 @@ pnpm spreads    # nature and stat points from Pikalytics for species outside the
 pnpm validate   # how well simulated win rates predict real results (--compare=a.json,b.json: two runs)
 pnpm ladder     # does a team's simulated win rate against the field follow the rating its players reach
 pnpm tournaments # cache the regulation's tournaments from Limitless in .replays/, for validate --tournaments
+pnpm calibrate  # fit shared/calibration.json on a validate --tournaments run: simulated rate and species to a real chance
 pnpm train      # learn the position weights from those replays, into .replays/weights.json
 pnpm policy     # learn which move players pick in a position, into .replays/policy.json
 pnpm bring      # learn which two players lead and which two wait behind them, into .replays/bring.json
@@ -63,6 +64,9 @@ whatever order the workers finish in.
   bot draws leads, status moves and switches at those rates and picks attacks by damage,
   weighted by how much players favour each one. A Pokémon with too few replays falls back to
   each move's average rate, then to fixed rules.
+  A hit that lands before the foe moves, by priority or by Speed, also counts what it saves: the foe's hardest hit
+  when it knocks it out, and for a move that weakens with its user's HP (Dragon Energy) the share the hit takes off.
+  The bot then uses priority attacks 2.0 times a game against 1.3 before (people: 2.5, on 600 ladder games).
 - `pnpm fidelity` plays the field against itself and compares the bot's rates with the
   playbook's. With the playbook the mean gap is 8.9 points on move choice (13.9 without), 7.1 on
   leads (12.5) and 1.7 on switch rate (9.5). It measures resemblance, not playing strength.
@@ -162,6 +166,16 @@ whatever order the workers finish in.
   where luck is 4% of the spread. Against the planner that is Brier -0.013 (95% -0.024 to -0.003) in
   less time, so the site plays on habits alone, 100 or 400 games against each opponent. The planner with
   every option beats the four-option one in 66.9% of 1000 duels and reaches 0.568.
+- `pnpm calibrate 100 [run.json] [--save]` fits `shared/calibration.ts` on a `pnpm validate --tournaments` run of
+  that many games: a logistic blend, without a constant, of the simulated edge and of the gap between the two teams
+  in a table of how each species' teams fared in tournaments. It scores every model on tournaments left out of
+  both the weights and the table. On 1032 matches of 11 tournaments at 100 games the simulation as played reaches
+  AUC 0.601 and Brier 0.2437; shrunk alone 0.598 and 0.2425; with the species 0.606 and 0.2411, which is AUC +0.006
+  (95% -0.006 to +0.017) and Brier -0.0026 (-0.0060 to +0.0007): not told from noise. At 40 games the same blend is
+  Brier -0.0056 (-0.0099 to -0.0012), at 10 games -0.021: the fewer the games, the more it adds. One player's
+  matches come out in the right order 61.4% of the time against 60.4% (+1.0, 95% -0.4 to +2.4). The fitted weights
+  give a simulated point over 50% about 0.6 real ones. Rare species lose more in tournaments (43.5% for those on
+  fewer than 60 sheets), which may say as much of who picks them as of the Pokémon. The site does not use it yet.
 - Run `pnpm baseline` after `pnpm meta` or after any change to the bot.
 
 ## When the regulation changes

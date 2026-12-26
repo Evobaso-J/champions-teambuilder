@@ -155,6 +155,7 @@
     "caveat": "Entrambi i team sono guidati dallo stesso bot. Sceglie lead e cambi con la frequenza misurata su {games} replay reali di Showdown. Sceglie anche le mosse come le scelgono quei giocatori, senza guardare avanti: così gioca migliaia di partite, e sui tornei reali il numero di partite conta più della forza del bot.",
     "experimental": "Sperimentale: non usarlo ancora per decidere",
     "watchHint": "Fino a 10 partite contro questo team, prima le perse, da rivedere animate nel visualizzatore di Showdown. Sono quelle in cui il bot ha fatto meno scelte che una persona non farebbe.",
+    "real": "Nei tornei veri vale circa il {percent}%: il bot esagera i vantaggi, in un senso e nell'altro.",
     "why": "Cosa pesa contro questo team",
     "whyKiller": "{foe} mette KO {kos} dei {falls} tuoi Pokémon caduti nelle sconfitte.",
     "whyNote": "Contato su tutte le {games} partite contro questo team, non solo su quelle qui sotto.",

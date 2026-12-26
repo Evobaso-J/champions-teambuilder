@@ -330,7 +330,7 @@ watch(() => state.value.games, (games) => {
       <UButton
         icon="i-lucide-play"
         class="min-h-11 flex-1 justify-center"
-        @click="start(30)"
+        @click="start(1000)"
       >
         {{ t('winrate.quick') }}
       </UButton>
@@ -339,7 +339,7 @@ watch(() => state.value.games, (games) => {
         variant="outline"
         icon="i-lucide-play"
         class="min-h-11 flex-1 justify-center"
-        @click="start(100)"
+        @click="start(4000)"
       >
         {{ t('winrate.precise') }}
       </UButton>

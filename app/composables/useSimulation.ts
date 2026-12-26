@@ -1,4 +1,4 @@
-import { field, schedule } from '~~/shared/field'
+import { WATCHED, field, schedule } from '~~/shared/field'
 import type { Job } from '~~/shared/field'
 import type { Member } from '~~/shared/dex'
 import workerUrl from '../workers/sim.worker.ts?worker&url'
@@ -94,6 +94,7 @@ export function useSimulation() {
       o.wins += result
       if (result === 0.5) o.ties = (o.ties ?? 0) + 1
       // markRaw: a log is hundreds of lines nobody edits, so it stays out of Vue's change tracking.
+      if (job.game >= WATCHED * field.length) return
       o.replays.push(markRaw({ game: job.game, won: result === 1, tied: result === 0.5, seat: job.swap ? 'p2' : 'p1', log }))
       o.replays.sort((a, b) => a.game - b.game)
     }

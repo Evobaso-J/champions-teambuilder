@@ -243,6 +243,34 @@ describe('playGame', () => {
     expect(hit()).toBeLessThan(0.8 * plain)
   })
 
+  it('knows which foes shrug off a status move and what Intimidate does on the way in', () => {
+    const set = (species: string, ability: string, moves: string[]) =>
+      ({ name: species, species, item: '', ability, nature: 'Hardy', moves, level: 50, gender: '', evs: {}, ivs: {} })
+    const battle = new Battle({ formatid: 'championsdoubles' as ID })
+    battle.setPlayer('p1', { name: 'a', team: [set('Whimsicott', 'Prankster', ['encore']), set('Venusaur', 'Chlorophyll', ['sleeppowder']),
+      set('Incineroar', 'Intimidate', ['flareblitz']), set('Incineroar', 'Blaze', ['flareblitz'])] as never })
+    battle.setPlayer('p2', { name: 'b', team: [set('Kingambit', 'Defiant', ['kowtowcleave']), set('Gholdengo', 'Good as Gold', ['shadowball']),
+      set('Rillaboom', 'Grassy Surge', ['woodhammer']), set('Garchomp', 'Rough Skin', ['earthquake'])] as never })
+    const [whimsicott, venusaur, intimidator, plain] = battle.sides[0]!.pokemon
+    const [kingambit, gholdengo, rillaboom, garchomp] = battle.sides[1]!.pokemon
+    const move = (id: string) => battle.dex.moves.get(id)
+    expect(sim.shrugsOff(whimsicott!, kingambit!, move('encore'))).toBe(true)
+    expect(sim.shrugsOff(whimsicott!, gholdengo!, move('encore'))).toBe(true)
+    expect(sim.shrugsOff(whimsicott!, garchomp!, move('encore'))).toBe(false)
+    expect(sim.shrugsOff(venusaur!, rillaboom!, move('sleeppowder'))).toBe(true)
+    expect(sim.shrugsOff(venusaur!, garchomp!, move('sleeppowder'))).toBe(false)
+    expect(sim.shrugsOff(venusaur!, garchomp!, move('thunderwave'))).toBe(true)
+
+    // Two Incineroar on the bench against physical attackers: the one with Intimidate trades better.
+    battle.sides[0]!.active = [whimsicott!, venusaur!]
+    battle.sides[1]!.active = [kingambit!, garchomp!]
+    for (const p of [whimsicott, venusaur, kingambit, garchomp]) p!.isActive = true
+    const ranked = sim.bench(battle, battle.sides[0]!, new Set())
+    expect(ranked[0]!.p).toBe(intimidator)
+    expect(ranked[0]!.score).toBeGreaterThan(ranked[1]!.score)
+    expect(ranked[1]!.p).toBe(plain)
+  })
+
   it('needs a move on every member', () => {
     expect(playable(STRONG)).toBe(true)
     expect(playable([{ ...STRONG[0]!, moves: [] }])).toBe(false)

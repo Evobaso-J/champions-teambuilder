@@ -32,7 +32,8 @@
     "ladder": "jiti scripts/ladder.ts",
     "train": "jiti scripts/train.ts",
     "policy": "NODE_OPTIONS=--max-old-space-size=14000 jiti scripts/policy.ts",
-    "bring": "jiti scripts/bring.ts"
+    "bring": "jiti scripts/bring.ts",
+    "calibrate": "jiti scripts/calibrate.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.23.0",

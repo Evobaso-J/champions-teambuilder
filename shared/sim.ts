@@ -559,7 +559,7 @@ export function pickMove(battle: Battle, side: Side, me: Sim, req: ActiveRequest
         || (move.weather && battle.field.weather === move.weather)
         || (move.terrain && battle.field.terrain === move.terrain)
         || (move.target === 'self' && move.boosts && Object.keys(move.boosts).some(stat => me.boosts[stat as 'atk'] >= 2))
-        || (m.id === 'wideguard' && !foes.some(f => attacks(f).some(id => battle.dex.moves.get(id).target.startsWith('allAdjacent'))))
+        || (m.id === 'wideguard' && !foes.some(f => attacks(f).some(id => ['allAdjacent', 'allAdjacentFoes'].includes(battle.dex.moves.get(id).target))))
         // Healing is for the hurt: the user, the partner when the move is aimed, or both.
         || (mends && (move.target === 'self' ? [me] : SINGLE_TARGET.includes(m.target) ? alive([ally!]) : alive(side.active)).every(p => hpOf(p) > 0.6))
       )) {

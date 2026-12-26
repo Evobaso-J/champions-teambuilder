@@ -356,11 +356,12 @@ describe('playGame', () => {
       ({ name: species, species, item: '', ability, nature: 'Hardy', moves, level: 50, gender: '', evs: {}, ivs: {} })
     const battle = new Battle({ formatid: 'championsdoubles' as ID, seed: '1,2,3,4' })
     battle.setPlayer('p1', { name: 'a', team: [set('Rotom-Wash', 'Levitate', ['willowisp', 'wideguard', 'hydropump']), set('Incineroar', 'Blaze', ['flareblitz'])] as never })
-    battle.setPlayer('p2', { name: 'b', team: [set('Hydreigon', 'Levitate', ['dracometeor']), set('Garchomp', 'Rough Skin', ['dragonclaw'])] as never })
+    battle.setPlayer('p2', { name: 'b', team: [set('Hydreigon', 'Levitate', ['dracometeor', 'amovenobodyknows']), set('Garchomp', 'Rough Skin', ['dragonclaw'])] as never })
     for (const side of battle.sides) {
       side.active = side.pokemon.slice(0, 2)
       for (const p of side.active) p.isActive = true
     }
+    // A move the simulator does not know is read without a crash.
     const rotom = battle.sides[0]!.pokemon[0]!
     const request = { moves: rotom.moves.map(id => ({ id, target: battle.dex.moves.get(id).target as string })) }
     const seen = new Set<string>()

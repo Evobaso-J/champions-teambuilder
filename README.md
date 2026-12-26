@@ -162,6 +162,22 @@ whatever order the workers finish in.
   where luck is 4% of the spread. Against the planner that is Brier -0.013 (95% -0.024 to -0.003) in
   less time, so the site plays on habits alone, 100 or 400 games against each opponent. The planner with
   every option beats the four-option one in 66.9% of 1000 duels and reaches 0.568.
+- How strong the bot can get, and what that buys (measured with `--workers=1`, small samples: read the margins).
+  Looking one turn ahead beats two: `pnpm duel 6 all all --depth=1,2` gives 71.7% of 60 (± 11.4) at half the cost,
+  and `all` one turn ahead wins 96.7% of 30 against the habits alone at about 2.5 s a game against 0.04.
+  `settings.plan = 'matrix'` shortlists both sides' best choices and plays every pair of them, to stop walking into
+  the answer of a foe that thinks: level with `all` (52.2% of 90 ± 10.3, both one turn ahead) at 1.3 times the cost.
+  `settings.slip` takes a little off an option for each slip in its first turn (a move into an immunity, one that
+  fails, one with no target left). A stronger bot does not slip less: over 60 games on real matchups the habits
+  slip 0.53 times a game, `few` 1.23, `all` 1.95 and with `slip` 0.15 1.60, people 1.47 over 600 real games.
+  It plays games as long as people's (7.9 turns against 8.0; the habits 6.9).
+  `pnpm causes` asks whether it shows the reasons of a loss better: two field teams play the field twice, and a
+  reason that is there shows in both runs. At 8 games an opponent it does not: neither bot names a Pokémon the
+  result hangs on, and two runs agree on the opponents no better with `all` (correlation -0.26 over 20 rates) than
+  with the habits (0.06). In the time those 8 games take, the habits play 100: the runs then agree 0.64 and name
+  one Pokémon in common a team. On 50 tournament matches at 4 games each `all` reaches AUC 0.591 against 0.453 for the habits
+  (difference +0.139, 95% -0.053 to +0.342), and the habits over 100 games 0.517: none of them told apart.
+  All three are off by default.
 - Run `pnpm baseline` after `pnpm meta` or after any change to the bot.
 
 ## When the regulation changes

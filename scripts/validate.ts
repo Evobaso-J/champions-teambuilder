@@ -1,6 +1,6 @@
 // How well do simulated win rates predict real results? Takes real open-team-sheet games from the
 // replay cache (pnpm replays), plays each pair of teams with the bot and compares with who won.
-// Usage: pnpm validate [matchups=300] [gamesPerMatchup=10] [plan=all] [--workers=N] [--weights=file.json] [--policy=off|sample|best] [--bring=model|habits]
+// Usage: pnpm validate [matchups=300] [gamesPerMatchup=10] [plan=all] [--workers=N] [--weights=file.json] [--policy=off|sample|best] [--bring=model|habits] [--depth=1] [--slip=0.15] [--out=file.json]
 // `pnpm validate --compare=a.json,b.json` plays nothing: it compares two earlier runs on the same matchups.
 // `pnpm validate --tournaments` takes the matchups from tournament matches (pnpm tournaments) instead of ladder replays.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
@@ -11,12 +11,11 @@ import type { Member } from '../shared/dex'
 import { auc, bootstrap, compare, edge, readSheet, score } from '../shared/sheets'
 import type { Row, Spread } from '../shared/sheets'
 import { playGame, playable, refused, settings } from '../shared/sim'
-import type { PolicyMode } from '../shared/sim'
+import type { PlanMode as Mode, PolicyMode } from '../shared/sim'
 import { BO3 } from './regulation.mjs'
 import { readReplays } from './replays.mjs'
 import { parallel, serve } from './workers'
 
-type Mode = 'none' | 'few' | 'all'
 interface Job { index: number, id: string, real: number, a: Member[], b: Member[], games: number, plan: Mode }
 interface Done { prediction: number | null, ms: number, refused: number }
 
@@ -30,7 +29,16 @@ if (policy) settings.policy = { p1: policy, p2: policy }
 const bringFlag = process.argv.find(a => a.startsWith('--bring='))
 const bring = bringFlag?.slice('--bring='.length) as typeof settings.bring.p1 | undefined
 if (bring) settings.bring = { p1: bring, p2: bring }
-const flags = [weightsFlag, policyFlag, bringFlag].filter(f => f !== undefined)
+// --depth=<turns> and --slip=<bars>: how far the planner plays ahead and what a slip costs it (settings.depth, settings.slip).
+const depthFlag = process.argv.find(a => a.startsWith('--depth='))
+const depth = Number(depthFlag?.slice('--depth='.length) ?? settings.depth.p1)
+settings.depth = { p1: depth, p2: depth }
+const slipFlag = process.argv.find(a => a.startsWith('--slip='))
+const slip = Number(slipFlag?.slice('--slip='.length) ?? 0)
+settings.slip = { p1: slip, p2: slip }
+// --out=<name>: the rows go to .replays/<name> instead of the name made from the flags, so two runs can be kept.
+const outFlag = process.argv.find(a => a.startsWith('--out='))
+const flags = [weightsFlag, policyFlag, bringFlag, depthFlag, slipFlag, outFlag].filter(f => f !== undefined)
 
 interface Sheet { player: string, decklist?: { id: string, item: string | null, ability: string, attacks: string[], nature: string | null }[] }
 interface Tournament { id: string, standings: Sheet[], pairings: { round: number, phase: number, player1: string, player2?: string, winner: string | number }[] }
@@ -148,7 +156,7 @@ async function main() {
   })
   const n = rows.length
   if (!n) throw new Error('no matchup to score: run pnpm replays or pnpm tournaments first')
-  const out = `${['validate', tournaments && 'tournaments', weightsFile && basename(weightsFile, '.json'), policy && `policy-${policy}`, bring && `bring-${bring}`].filter(Boolean).join('-')}.json`
+  const out = outFlag?.slice('--out='.length) ?? `${['validate', tournaments && 'tournaments', weightsFile && basename(weightsFile, '.json'), policy && `policy-${policy}`, bring && `bring-${bring}`].filter(Boolean).join('-')}.json`
   writeFileSync(new URL(`../.replays/${out}`, import.meta.url), JSON.stringify(rows) + '\n')
 
   const { accuracy, brier } = score(rows)

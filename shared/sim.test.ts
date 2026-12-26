@@ -98,6 +98,31 @@ describe('playGame', () => {
     expect(sim.refused).toEqual([])
   }, 180_000)
 
+  it('can plan against the foe\'s best answers and count slips, repeatably and without a refused choice', () => {
+    Object.assign(sim.settings, { plan: { p1: 'matrix', p2: 'matrix' }, slip: { p1: 0.15, p2: 0.15 } })
+    const result = playGame(field[0]!.members, field[5]!.members, 1)
+    expect(playGame(field[0]!.members, field[5]!.members, 1)).toBe(result)
+    sim.settings.slip = { p1: 0, p2: 0 }
+    quick()
+    expect(sim.refused).toEqual([])
+  }, 180_000)
+
+  it('counts as slips only what a side\'s own moves did', () => {
+    const lines = [
+      // An ability on the way in is nobody's choice.
+      '|switch|p1a: Incineroar|Incineroar, L50|100/100',
+      '|-fail|p2a: Sneasler|unboost|[from] ability: Intimidate',
+      '|move|p1a: Incineroar|Fake Out|p2a: Gengar',
+      '|-immune|p2a: Gengar',
+      '|move|p2a: Gengar|Protect|p2a: Gengar',
+      '|-fail|p2a: Gengar',
+      '|move|p1b: Garchomp|Dragon Claw|p2b: Sneasler|[notarget]',
+      '|-fail|p1b: Garchomp',
+    ]
+    expect(sim.slips(lines, 'p1')).toBe(3)
+    expect(sim.slips(lines, 'p2')).toBe(1)
+  })
+
   it('can pick moves with the learned model, repeatably and without a refused choice', () => {
     for (const policy of ['best', 'sample'] as const) {
       sim.settings.policy = { p1: policy, p2: policy }

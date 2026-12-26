@@ -2,7 +2,7 @@
 // (pnpm replays), and the same counter reads its logs and the real ones: moves into Protect, into an
 // immunity, failed, Pokémon knocked out before they acted, switches... The largest gaps are what to teach it.
 // The bot's logs go to .replays/bot-games.jsonl, to look at the turns behind a number.
-// Usage: pnpm blunders [matchups=300] [gamesPerMatchup=10] [--play=none,sample] [--bring=model|habits] [--guide=habits] [--out=file.jsonl] [--workers=N]
+// Usage: pnpm blunders [matchups=300] [gamesPerMatchup=10] [--play=none,sample] [--bring=model|habits] [--guide=habits] [--slip=0.15] [--depth=1] [--out=file.jsonl] [--workers=N]
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
 import { fileURLToPath } from 'node:url'
@@ -34,6 +34,20 @@ if (guideFlag) {
 // --out=<name>: the bot's logs go to .replays/<name> instead of bot-games.jsonl, so two runs can be kept.
 const outFlag = process.argv.find(a => a.startsWith('--out='))
 
+// --slip=<bars>: what the planner takes off an option per slip (settings.slip, both sides).
+const slipFlag = process.argv.find(a => a.startsWith('--slip='))
+if (slipFlag) {
+  const slip = Number(slipFlag.split('=')[1])
+  settings.slip = { p1: slip, p2: slip }
+}
+
+// --depth=<turns>: how far the planner plays ahead (settings.depth, both sides).
+const depthFlag = process.argv.find(a => a.startsWith('--depth='))
+if (depthFlag) {
+  const depth = Number(depthFlag.split('=')[1])
+  settings.depth = { p1: depth, p2: depth }
+}
+
 const bringFlag = process.argv.find(a => a.startsWith('--bring='))
 if (bringFlag) {
   const bring = bringFlag.split('=')[1] as typeof settings.bring.p1
@@ -58,7 +72,7 @@ function run({ index, a, b, games }: Job): Done {
 
 async function main() {
   const flag = process.argv.find(a => a.startsWith('--workers='))
-  const args = process.argv.slice(2).filter(a => a !== flag && a !== playFlag && a !== bringFlag && a !== guideFlag && a !== outFlag)
+  const args = process.argv.slice(2).filter(a => a !== flag && a !== playFlag && a !== bringFlag && a !== guideFlag && a !== outFlag && a !== slipFlag && a !== depthFlag)
   const matchups = Number(args[0] ?? 300)
   const games = Number(args[1] ?? 10)
   const spreadsFile = new URL('../.replays/spreads.json', import.meta.url)
@@ -77,7 +91,7 @@ async function main() {
     jobs.push({ index: jobs.length, a: a!, b: b!, games })
   }
 
-  const done = await parallel<Job, Done>(fileURLToPath(import.meta.url), [flag, playFlag, bringFlag, guideFlag].flatMap(f => f ?? []), jobs, Number(flag?.split('=')[1] ?? availableParallelism()))
+  const done = await parallel<Job, Done>(fileURLToPath(import.meta.url), [flag, playFlag, bringFlag, guideFlag, slipFlag, depthFlag].flatMap(f => f ?? []), jobs, Number(flag?.split('=')[1] ?? availableParallelism()))
   const bot = blank()
   for (const { tally } of done) COUNTS.forEach(k => (bot[k] += tally[k]))
   writeFileSync(new URL(`../.replays/${outFlag?.split('=')[1] ?? 'bot-games.jsonl'}`, import.meta.url), done.flatMap(d => d.logs.map(l => JSON.stringify(l))).join('\n') + '\n')

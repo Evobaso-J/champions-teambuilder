@@ -119,11 +119,12 @@ const pickRates: PickRates = habitsJson.habits
 const switchRates: Record<string, number> = habitsJson.switchHabits
 /** `off`: the bot's own rules. `best`: the model's likeliest option. `sample`: one drawn with the model's odds. */
 export type PolicyMode = 'off' | 'sample' | 'best'
+export type PlanMode = 'none' | 'few' | 'all' | 'matrix'
 export type GuideMode = 'off' | 'candidates' | 'opponent' | 'on' | 'random' | 'switch' | 'habits'
 /**
  * Switches to measure what each part of the bot changes.
  * `playbook` off: it plays on damage alone. `plan` per side: `none` plays on habits without looking
- * ahead, `few` tries four options, `all` tries every move.
+ * ahead, `few` tries four options, `all` tries every move, `matrix` tries its best options against the foe's best.
  * `policy` per side: who picks the move and its target.
  * `guide` per side: where the planner asks the model. `candidates`: it also tries the likeliest moves together.
  * `opponent`: it supposes both sides play the likeliest move while it looks ahead. `on`: both.
@@ -141,13 +142,21 @@ export const settings = {
   // The site plays on habits alone. The planner wins duels (`all` beats `few` in 66.9% of 1000), but a stronger bot
   // does not call real matches better, and the games it costs do: on 981 tournament matches the habits over 400 games
   // reach AUC 0.616 and Brier 0.240 in less time than `few` takes for 10 (0.591 and 0.253).
-  plan: { p1: 'none', p2: 'none' } as Record<'p1' | 'p2', 'none' | 'few' | 'all'>,
+  plan: { p1: 'none', p2: 'none' } as Record<'p1' | 'p2', PlanMode>,
   policy: { p1: 'off', p2: 'off' } as Record<'p1' | 'p2', PolicyMode>,
   // `switch` is level with `candidates` in duels (50.2% of 1000, with the learned judge): kept because players do switch.
   guide: { p1: 'switch', p2: 'switch' } as Record<'p1' | 'p2', GuideMode>,
   switchOdds: 0,
+  // Looking one turn ahead beats two with `all` (71.7% of 60 duels) at half the cost: the turns played on habits blur
+  // what the option did. Kept at 2 so that earlier measurements still hold; a planner worth showing should take 1.
   depth: { p1: 2, p2: 2 } as Record<'p1' | 'p2', number>,
   tries: 3,
+  /**
+   * What a planner takes off an option per slip in its first turn (`slips()`), in HP bars. 0: nothing, as the planner was.
+   * 0.15 breaks ties between options without outweighing damage, so the planner stops keeping a usual choice that slips:
+   * with `all` one turn ahead, 1.60 slips a game against 1.95 over 60 games (people: 1.47), and 60% of 30 duels against 0.
+   */
+  slip: { p1: 0, p2: 0 } as Record<'p1' | 'p2', number>,
   bring: { p1: 'model', p2: 'model' } as Record<'p1' | 'p2', 'model' | 'habits'>,
   /** What each term of `standing()` is worth, in HP bars. */
   weights: weightsJson as Weights,
@@ -675,11 +684,38 @@ function standing(battle: Battle, side: Side): number {
   return value(side) - value(side.foe)
 }
 
-/** Plays `option` for `side` in a copy of the battle, then `settings.depth` turns on habits, and rates the result. */
-function tryOut(battle: Battle, side: Side, state: ReturnType<Battle['toJSON']>, option: string): number {
+/**
+ * What `side` did in these log lines that a person would not: a move into an immunity, one that failed
+ * (a second Protect in a row too) or one with no target left. As `errors()` in shared/reasons.ts, for one side.
+ */
+export function slips(lines: string[], side: string): number {
+  let mine = false
+  let n = 0
+  for (const line of lines) {
+    const [, cmd, who = ''] = line.split('|')
+    if (cmd === 'move') {
+      mine = who.startsWith(side)
+      if (mine && line.includes('[notarget]')) n++
+    }
+    // A switch ends the move before it: what an ability does on the way in is nobody's choice.
+    else if (cmd === 'switch') mine = false
+    else if (mine && (cmd === '-immune' || cmd === '-fail')) n++
+  }
+  return n
+}
+
+/** For the `matrix` planner: the foe's choice this turn, and one try with this luck. */
+interface Against { foe?: string, luck: number }
+
+/**
+ * Plays `option` for `side` in a copy of the battle, then `settings.depth` turns on habits, and rates the result.
+ * The foe plays on its habits too, or `against.foe` on the first turn.
+ */
+function tryOut(battle: Battle, side: Side, state: ReturnType<Battle['toJSON']>, option: string, against?: Against): number {
   let total = 0
   const vary: Variation = ['opponent', 'on'].includes(settings.guide[side.id as 'p1' | 'p2']) ? { policy: 'best' } : {}
-  for (let attempt = 0; attempt < settings.tries; attempt++) {
+  const slip = settings.slip[side.id as 'p1' | 'p2']
+  for (let attempt = against?.luck ?? 0; attempt < (against ? against.luck + 1 : settings.tries); attempt++) {
     const copy = Battle.fromJSON(state)
     // The copy is handed the real game's log array: give it its own, or tried turns end up in the replay.
     ;(copy as { log: string[] }).log = [...battle.log]
@@ -689,7 +725,10 @@ function tryOut(battle: Battle, side: Side, state: ReturnType<Battle['toJSON']>,
     const target = copy.turn + settings.depth[side.id as 'p1' | 'p2']
     let first = true
     for (let step = 0; !copy.ended && copy.turn < target && step < 12; step++) {
-      advance(copy, s => (first && s === me && !(s.activeRequest as { forceSwitch?: unknown }).forceSwitch ? option : choose(copy, s, vary)))
+      const forced = (s: Side) => (s === me ? option : against?.foe)
+      advance(copy, s => ((first && !(s.activeRequest as { forceSwitch?: unknown }).forceSwitch && forced(s)) || choose(copy, s, vary)))
+      // The first turn's lines are the option's own doing.
+      if (first && slip) total -= slip * slips(copy.log.slice(battle.log.length), side.id)
       first = false
     }
     total += standing(copy, me)
@@ -783,6 +822,59 @@ function plan(battle: Battle, side: Side, mode: 'few' | 'all'): string {
   return best([...scores.keys(), together.join(', '), ...guided])
 }
 
+/** How many of each slot's options, and so how many of the foe's joint choices squared, the `matrix` planner keeps. */
+const KEPT = 2
+
+/**
+ * The choices of `side` worth a closer look: each slot's options tried once next to the partner's usual choice,
+ * the best `KEPT` of each slot in every combination, and the usual choice.
+ */
+function shortlist(battle: Battle, side: Side, state: ReturnType<Battle['toJSON']>, usual: string): string[] {
+  const req = side.activeRequest as { active?: ActiveRequest[] }
+  const parts = usual.split(', ')
+  let joint = [[] as string[]]
+  parts.forEach((part, i) => {
+    const active = req.active![i]
+    let top = [part]
+    if (active && part !== 'pass') {
+      const suffix = part.endsWith(' mega') ? ' mega' : ''
+      const options = slotOptions(battle, side, i, active, suffix)
+      const scored = options.map(o => ({ o, score: tryOut(battle, side, state, parts.map((p, k) => (k === i ? o : p)).join(', '), { luck: 0 }) }))
+      if (scored.length) top = scored.sort((a, b) => b.score - a.score).slice(0, KEPT).map(s => s.o)
+    }
+    joint = joint.flatMap(j => top.map(o => [...j, o]))
+  })
+  // Two Pokémon cannot switch to the same teammate.
+  const legal = joint.filter(j => !(j[0]!.startsWith('switch') && j[0] === j[1])).map(j => j.join(', '))
+  return [...new Set([usual, ...legal])]
+}
+
+/**
+ * Chooses as a player who expects the foe to think too. `all` supposes the foe plays on its habits, so it walks
+ * into the answer a thinking foe finds. Here both sides' best choices are shortlisted, every pair of them is
+ * played out, and the choice that does well on average and not badly at worst wins: the usual one on a tie.
+ * Not stronger than `all` for now: 52.2% of 90 duels one turn ahead, at 1.3 times the cost.
+ */
+function matrix(battle: Battle, side: Side): string {
+  const req = side.activeRequest as { active?: ActiveRequest[] }
+  const usual = choose(battle, side)
+  const foeReq = side.foe.activeRequest as { active?: ActiveRequest[] } | undefined
+  if (!req.active) return usual
+  const state = battle.toJSON()
+  const mine = shortlist(battle, side, state, usual)
+  // The foe's habits are one of its answers: `undefined` lets it draw its choice in the copy.
+  const theirs: (string | undefined)[] = [undefined]
+  if (foeReq?.active) theirs.push(...shortlist(battle, side.foe, state, choose(battle, side.foe)))
+  let best = { option: usual, value: -Infinity }
+  for (const option of mine) {
+    // Different luck per answer: the average is over what the foe does and over the dice at once.
+    const outcomes = theirs.map((foe, luck) => tryOut(battle, side, state, option, { foe, luck }))
+    const value = outcomes.reduce((sum, v) => sum + v, 0) / outcomes.length + Math.min(...outcomes)
+    if (value > best.value) best = { option, value }
+  }
+  return best.option
+}
+
 /** Choices the simulator refused since the module loaded. Tests keep this empty. */
 export const refused: string[] = []
 
@@ -800,7 +892,7 @@ export function playGame(a: Member[], b: Member[], seed: number, debug?: (log: s
       battle,
       (side) => {
         const mode = settings.plan[side.id as 'p1' | 'p2']
-        return mode === 'none' ? choose(battle, side) : plan(battle, side, mode)
+        return mode === 'none' ? choose(battle, side) : mode === 'matrix' ? matrix(battle, side) : plan(battle, side, mode)
       },
       (side, choice) => refused.push(`${side.choice.error} << ${choice}`),
     )

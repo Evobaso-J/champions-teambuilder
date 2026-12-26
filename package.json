@@ -25,6 +25,7 @@
     "fidelity": "jiti scripts/fidelity.ts",
     "duel": "jiti scripts/duel.ts",
     "blunders": "jiti scripts/blunders.ts",
+    "causes": "jiti scripts/causes.ts",
     "replays": "node scripts/replays.mjs",
     "tournaments": "node scripts/tournaments.mjs",
     "spreads": "jiti scripts/spreads.mjs",

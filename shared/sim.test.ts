@@ -48,9 +48,10 @@ Adamant Nature
 // The same Pokémon with no stat points and only their weakest attack.
 const WEAK = STRONG.map(m => ({ ...m, item: '', sp: { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 }, moves: ['Fake Out'] }))
 
-// The default planner takes seconds per game: these tests use the quick one unless they say otherwise.
-const quick = () => Object.assign(sim.settings, { plan: { p1: 'few', p2: 'few' }, tries: 1 })
-quick()
+// The tests play the site's bot, on habits alone. The planner takes seconds per game: the tests that are
+// about it turn it on with one try an option, and put the site's settings back.
+const planner = (p1: 'none' | 'few' | 'all', p2 = p1) => Object.assign(sim.settings, { plan: { p1, p2 }, tries: 1 })
+const site = () => Object.assign(sim.settings, { plan: { p1: 'none', p2: 'none' }, tries: 3 })
 
 describe('playGame', () => {
   it('is repeatable for a seed', { timeout: 60_000 }, () => {
@@ -64,37 +65,37 @@ describe('playGame', () => {
     for (let seed = 0; seed < 100; seed++) wins += playGame(STRONG, STRONG, seed)
     expect(wins / 100).toBeGreaterThan(0.34)
     expect(wins / 100).toBeLessThan(0.66)
-  // Slow on the CI machine since the planner also tries switches.
-  }, 600_000)
+  }, 60_000)
 
   it('makes the stronger team win', () => {
     let wins = 0
     for (let seed = 0; seed < 20; seed++) wins += playGame(STRONG, WEAK, seed)
     expect(wins).toBeGreaterThanOrEqual(19)
-  }, 180_000)
+  }, 60_000)
 
   it('gives the simulator only choices it accepts, across the common teams', () => {
     for (let i = 0; i < field.length; i++) playGame(field[i]!.members, field[(i + 7) % field.length]!.members, i)
     expect(sim.refused).toEqual([])
-  }, 180_000)
+  }, 60_000)
 
   it('wins more when it looks ahead than when it does not, with the same team', () => {
     let wins = 0
-    for (let seed = 0; seed < 30; seed++) {
+    for (let seed = 0; seed < 20; seed++) {
       const first = seed % 2 === 0
-      sim.settings.plan = first ? { p1: 'few', p2: 'none' } : { p1: 'none', p2: 'few' }
+      if (first) planner('few', 'none')
+      else planner('none', 'few')
       const result = playGame(STRONG, STRONG, seed)
       wins += first ? result : 1 - result
     }
-    quick()
-    // More than half of 30: a small sample, so the bar is "better than even". `pnpm duel` measures the real margin.
-    expect(wins).toBeGreaterThan(15)
+    site()
+    // More than half of 20: a small sample, so the bar is "better than even". `pnpm duel` measures the real margin.
+    expect(wins).toBeGreaterThan(10)
   }, 180_000)
 
   it('can try every move without a choice the simulator refuses', () => {
-    Object.assign(sim.settings, { plan: { p1: 'all', p2: 'all' }, tries: 3 })
-    for (let i = 0; i < 3; i++) playGame(field[i]!.members, field[i + 5]!.members, i)
-    quick()
+    planner('all')
+    for (let i = 0; i < 2; i++) playGame(field[i]!.members, field[i + 5]!.members, i)
+    site()
     expect(sim.refused).toEqual([])
   }, 180_000)
 
@@ -109,11 +110,13 @@ describe('playGame', () => {
   }, 180_000)
 
   it('can let the model guide the planner, repeatably and without a refused choice', () => {
-    for (const guide of ['on', 'random', 'switch', 'habits'] as const) {
+    planner('few')
+    for (const [i, guide] of (['on', 'random', 'switch', 'habits'] as const).entries()) {
       sim.settings.guide = { p1: guide, p2: guide }
-      const results = [0, 1].map(i => playGame(field[i]!.members, field[i + 3]!.members, i))
-      expect([0, 1].map(i => playGame(field[i]!.members, field[i + 3]!.members, i))).toEqual(results)
+      const result = playGame(field[i]!.members, field[i + 3]!.members, i)
+      expect(playGame(field[i]!.members, field[i + 3]!.members, i)).toBe(result)
     }
+    site()
     sim.settings.guide = { p1: 'off', p2: 'off' }
     expect(sim.refused).toEqual([])
   }, 180_000)

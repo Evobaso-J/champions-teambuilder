@@ -67,6 +67,15 @@ whatever order the workers finish in.
   A hit that lands before the foe moves, by priority or by Speed, also counts what it saves: the foe's hardest hit
   when it knocks it out, and for a move that weakens with its user's HP (Dragon Energy) the share the hit takes off.
   The bot then uses priority attacks 2.0 times a game against 1.3 before (people: 2.5, on 600 ladder games).
+  Support moves follow the situation and the partner: the Pokémon with Follow Me, Rage Powder, Helping Hand or Fake Out
+  picks after its partner and knows its move. Redirection covers a set-up or a move that weakens with HP and is never
+  used for a partner that protects or leaves; Protect follows the danger in three steps; Tailwind needs a Pokémon it
+  lets outrun a foe and is set most when the partner then fires such a move first; Trick Room and screens are set late
+  as often as players set them. `pnpm jiti scripts/support-gaps.ts` compares people and bot per family of move and
+  situation (Protect when a foe can knock the Pokémon out: people 31%, bot 43% before and 31% now; Tailwind on the first
+  turn of a game: 13%, 35% and 14%). On 1032 tournament matches at 100 games: AUC 0.620 against 0.604 (+0.016, 95%
+  +0.001 to +0.034), Brier 0.240 against 0.244. Teams with fewer status moves than their opponent are still overrated
+  (`pnpm jiti scripts/residuals.ts run.json`).
 - `pnpm fidelity` plays the field against itself and compares the bot's rates with the
   playbook's. With the playbook the mean gap is 8.9 points on move choice (13.9 without), 7.1 on
   leads (12.5) and 1.7 on switch rate (9.5). It measures resemblance, not playing strength.

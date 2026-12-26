@@ -105,6 +105,10 @@ function calculated(battle: Battle, attacker: Sim, defender: Sim, move: string):
 
 /** Moves whose power falls with their user's HP. */
 const FADING = ['dragonenergy', 'eruption', 'waterspout']
+/** Moves that draw the foes' single-target moves to their user. */
+const REDIRECT = ['followme', 'ragepowder']
+/** Moves worth as much as what the partner does with the turn: their user picks after its partner. */
+const FOLLOWS = [...REDIRECT, 'helpinghand', 'fakeout']
 const attacks = (p: Sim) => p.moves.filter(id => p.battle.dex.moves.get(id).category !== 'Status')
 /** The strongest hit `attacker` has into `defender`, as a fraction of its full HP. */
 const bestDamage = (battle: Battle, attacker: Sim, defender: Sim) =>
@@ -172,9 +176,8 @@ const habits = (p: Sim) => (settings.playbook ? playbook.species[p.set.species] 
  * How often players pick this move when the Pokémon has it, on its first turn out or later.
  * Falls back to the move's rate across all Pokémon; undefined when replays say too little.
  */
-function habit(p: Sim, move: string): number | undefined {
+function habit(p: Sim, move: string, first = p.activeMoveActions === 0): number | undefined {
   if (!settings.playbook) return undefined
-  const first = p.activeMoveActions === 0
   return habits(p)?.[first ? 'first' : 'later'][move] ?? playbook.moves[move]?.[first ? 0 : 1]
 }
 
@@ -453,10 +456,18 @@ function switchChoices(battle: Battle, side: Side, req: ActiveRequest[], usual: 
   })
 }
 
-/** Picks one move for an active Pokémon. `planned` holds the damage its partner already aimed at each foe. */
-export function pickMove(battle: Battle, side: Side, me: Sim, req: ActiveRequest, planned: Map<Sim, number>, attacksOnly = false): string {
+/**
+ * Picks one move for an active Pokémon. `planned` holds the damage its partner already aimed at each foe.
+ * `partner` is the move its partner picked this turn: '' when it switches out, undefined when it picks after `me`.
+ */
+export function pickMove(battle: Battle, side: Side, me: Sim, req: ActiveRequest, planned: Map<Sim, number>, attacksOnly = false, partner?: string): string {
   const foes = alive(side.foe.active)
   const ally = alive(side.active).find(p => p !== me)
+  const mate = partner ? battle.dex.moves.get(partner) : undefined
+  // A turn of the partner's worth covering: it sets something up, or fires a move that every hit taken first weakens.
+  const covered = !!mate && (mate.category === 'Status' ? !mate.stallingMove && !REDIRECT.includes(mate.id) : FADING.includes(mate.id))
+  const hpOf = (p: Sim) => p.hp / p.maxhp
+  const threatened = (p: Sim) => foes.some(f => bestDamage(battle, f, p) >= hpOf(p))
   const left = (t: Sim) => Math.max(0, t.hp / t.maxhp - (planned.get(t) ?? 0))
   const loc = (t: Sim) => side.foe.active.indexOf(t) + 1
   // What a hit is worth: the HP it removes, plus a bonus for the knock-out.
@@ -484,6 +495,14 @@ export function pickMove(battle: Battle, side: Side, me: Sim, req: ActiveRequest
   const draw = battle.prng.random()
   let share = 0
   const played = (rate: number) => draw >= share && draw < (share += rate)
+  // Encore pays most on a foe that just used a status move.
+  const encorable = (f: Sim) => !!f.lastMove && f.lastMove.category === 'Status' && !f.volatiles.encore
+  // How much more often than their rate players use a status move here: Encore with such a foe in front,
+  // a move that raises the user's stats when no foe can knock it out rather than when one can (22% against 10%).
+  const often = (move: ReturnType<typeof dex.moves.get>) => {
+    if (move.id === 'encore') return foes.some(encorable) ? 2.5 : 1
+    return move.target === 'self' && move.boosts ? (threatened(me) ? 0.75 : 1.25) : 1
+  }
   let status = ''
   let best = { choice: '', score: -Infinity, target: undefined as Sim | undefined, dmg: 0 }
   const offer = (choice: string, score: number, target?: Sim, dmg = 0) => {
@@ -496,34 +515,67 @@ export function pickMove(battle: Battle, side: Side, me: Sim, req: ActiveRequest
     const move = battle.dex.moves.get(m.id)
     const n = i + 1
     const usual = habit(me, move.name)
+    // Strength Sap heals its user off a foe: it is aimed like any other move.
+    const mends = !!move.flags.heal && m.id !== 'strengthsap'
     if (move.category === 'Status') {
       if (status || attacksOnly) return
       if (move.stallingMove) {
-        // Protect: four times as often when a foe can knock this Pokémon out as otherwise. That is so on about half
-        // of the turns, so the two rates average the players' one.
-        const inDanger = foes.some(f => bestDamage(battle, f, me) >= me.hp / me.maxhp)
-        if (!me.volatiles.stall && played((usual ?? 0.2) * (inDanger ? 1.6 : 0.4))) status = `move ${n}`
+        // Protect, by the share of its HP the foes' hardest hit takes: players use it at 31% of the turns a foe can
+        // knock the Pokémon out, 16% when one takes over half of what is left, 8% otherwise (600 ladder games).
+        // More often in front of a Fake Out that would cost the turn anyway.
+        const danger = Math.max(0, ...foes.map(f => bestDamage(battle, f, me))) / hpOf(me)
+        const flinch = foes.some(f => f.activeMoveActions === 0 && f.moves.includes('fakeout'))
+        if (!me.volatiles.stall && played((usual ?? 0.2) * (danger >= 1 ? 1.05 : danger > 0.5 ? 0.68 : 0.33) * (flinch ? 1.3 : 1))) status = `move ${n}`
       }
-      // Players' rates for speed control include the turns it was already up, so the bot's are raised when it is not.
+      // Players' later rates for what is set up once include the turns it was already up. Trick Room is set as
+      // often late as on the first turn out when it is not: at 40% of the turns it would help.
       else if (m.id === 'trickroom') {
-        if (!battle.field.pseudoWeather.trickroom && mySpeed < foeSpeed && played((usual ?? 0.4) * 1.6)) status = `move ${n}`
+        if (!battle.field.pseudoWeather.trickroom && mySpeed < foeSpeed && played((habit(me, move.name, true) ?? 0.4) * 1.4)) status = `move ${n}`
       }
       else if (m.id === 'tailwind') {
-        if (!side.sideConditions.tailwind && !battle.field.pseudoWeather.trickroom && played((usual ?? 0.3) * 1.6)) status = `move ${n}`
+        // Worth a turn only when it lets one of this side's Pokémon outrun a foe it does not outrun now.
+        // Players lead with it less than their first-turn rate says: 13% of the first turns of a game.
+        // With a partner it lets outrun a foe on the field the same turn, to fire a move that weakens with its HP: 70%.
+        const lifts = !!ally && ally.moves.some(id => FADING.includes(id)) && foes.some(f => ally.getActionSpeed() <= f.getActionSpeed() && 2 * ally.getActionSpeed() > f.getActionSpeed())
+        const often = lifts ? 2.5 : me.activeMoveActions ? 1.6 : battle.turn === 1 ? 0.6 : 1.1
+        const pace = side.foe.sideConditions.tailwind ? 2 : 1
+        const gains = alive(side.pokemon).some(p => alive(side.foe.pokemon).some(f => p.storedStats.spe <= f.storedStats.spe * pace && 2 * p.storedStats.spe > f.storedStats.spe * pace))
+        if (!side.sideConditions.tailwind && !battle.field.pseudoWeather.trickroom && gains && played((usual ?? 0.3) * often * (mySpeed < foeSpeed ? 1.2 : 0.85))) status = `move ${n}`
+      }
+      else if (REDIRECT.includes(m.id)) {
+        // Redirection is for the partner: none when it is not there, leaves or protects itself. Players pair it with
+        // the partner's set-up or its big hit, and use it less on a turn that has nothing to cover.
+        const exposed = ally && partner !== '' && !mate?.stallingMove
+        if (exposed && played((usual ?? 0.3) * (covered ? 2 : threatened(ally) ? 1 : 0.5))) status = `move ${n}`
+      }
+      else if (m.id === 'helpinghand') {
+        // Only behind an attack. Players' rate is over all turns, the partner attacks on about two in three.
+        if (ally && (mate ? mate.category !== 'Status' : partner === undefined) && usual !== undefined && played(usual * 0.6)) status = `move ${n} -${side.active.indexOf(ally) + 1}`
       }
       // Other status moves: unless what they set up is already there.
-      else if (usual !== undefined && played(usual) && !(
+      else if (usual !== undefined && played(SCREENS.includes(m.id) && battle.turn > 1 ? 2.3 * (habit(me, move.name, false) ?? 0) : usual * often(move)) && !(
         (move.sideCondition && side.sideConditions[move.sideCondition])
         || (move.pseudoWeather && battle.field.pseudoWeather[move.pseudoWeather])
         || (move.weather && battle.field.weather === move.weather)
         || (move.terrain && battle.field.terrain === move.terrain)
         || (move.target === 'self' && move.boosts && Object.keys(move.boosts).some(stat => me.boosts[stat as 'atk'] >= 2))
+        || (m.id === 'wideguard' && !foes.some(f => attacks(f).some(id => ['allAdjacent', 'allAdjacentFoes'].includes(battle.dex.moves.get(id).target))))
+        // Healing is for the hurt: the user, the partner when the move is aimed, or both.
+        || (mends && (move.target === 'self' ? [me] : SINGLE_TARGET.includes(m.target) ? alive([ally!]) : alive(side.active)).every(p => hpOf(p) > 0.6))
       )) {
         if (SINGLE_TARGET.includes(m.target)) {
-          // Aimed at the foe that hurts most; a status condition goes to one that has none yet.
-          const target = foes.filter(f => (!move.status || !f.status) && !shrugsOff(me, f, move))
-            .sort((x, y) => bestDamage(battle, y, me) - bestDamage(battle, x, me))[0]
-          if (target && !move.heal) status = `move ${n} ${loc(target)}`
+          // Aimed at the foe that hurts most; a status condition goes to one that has none yet, Encore to one that
+          // has a move to repeat (a status move first), Taunt to one that has status moves left to lose.
+          // None of them at a foe the partner is about to knock out; a burn first at a physical attacker, paralysis at a faster foe.
+          const suits = (f: Sim) => Number(m.id === 'encore' ? encorable(f)
+            : move.status === 'brn' ? f.storedStats.atk > f.storedStats.spa
+              : move.status === 'par' && f.getActionSpeed() > me.getActionSpeed())
+          const target = foes.filter(f => (!move.status || !f.status) && !shrugsOff(me, f, move) && left(f) > 0
+            && (m.id !== 'encore' || (f.lastMove && !f.volatiles.encore))
+            && (m.id !== 'taunt' || (!f.volatiles.taunt && f.moves.some(id => battle.dex.moves.get(id).category === 'Status'))))
+            .sort((x, y) => suits(y) - suits(x) || bestDamage(battle, y, me) - bestDamage(battle, x, me))[0]
+          if (mends) status = `move ${n} -${side.active.indexOf(ally!) + 1}`
+          else if (target) status = `move ${n} ${loc(target)}`
         }
         else if (m.target === 'adjacentAlly') {
           if (ally) status = `move ${n} -${side.active.indexOf(ally) + 1}`
@@ -536,19 +588,28 @@ export function pickMove(battle: Battle, side: Side, me: Sim, req: ActiveRequest
     }
     // Fake Out only works on the first turn out, where the flinch is worth more than its damage.
     if (m.id === 'fakeout' && me.activeMoveActions > 0) return
-    const bonus = m.id === 'fakeout' ? 0.4 : 0
+    // The flinch: none when the hit does not land (a Ghost, Psychic Terrain, Armor Tail) or the foe ignores it.
+    // Worth more when it buys the partner the turn it sets up in.
+    const flinches = (f: Sim, dmg: number) => m.id === 'fakeout' && dmg > 0 && !['innerfocus', 'shielddust'].includes(f.ability) && f.item !== 'covertcloak'
+    // A move that takes a turn to charge deals half its damage a turn.
+    const charged = move.flags.charge && me.item !== 'powerherb' && !me.volatiles.twoturnmove
+      && !(m.id === 'electroshot' && battle.field.isWeather(['raindance', 'primordialsea']))
+      && !(m.id.startsWith('solar') && battle.field.isWeather(['sunnyday', 'desolateland']))
     // Damage decides between attacks; the move players favour gets up to twice the weight of one they avoid.
-    const weight = (move.accuracy === true ? 1 : move.accuracy / 100) * (usual === undefined ? 0.75 : 0.5 + usual)
+    const weight = (move.accuracy === true ? 1 : move.accuracy / 100) * (usual === undefined ? 0.75 : 0.5 + usual) * (charged ? 0.5 : 1)
     const priority = priorityOf(battle, me, m.id)
     const value = (f: Sim, dmg: number) => worth(f, dmg) + saved(f, dmg, priority)
     if (SINGLE_TARGET.includes(m.target)) {
       for (const f of foes) {
         const dmg = damage(battle, me, f, m.id)
-        offer(`move ${n} ${loc(f)}`, value(f, dmg) * weight + bonus, f, dmg)
+        offer(`move ${n} ${loc(f)}`, value(f, dmg) * weight + (flinches(f, dmg) ? (covered ? 0.9 : 0.5) : 0), f, dmg)
       }
     }
     else {
       let score = foes.reduce((sum, f) => sum + value(f, damage(battle, me, f, m.id)), 0)
+      // Icy Wind and the like: the Speed they take is worth a hit when it turns the order around.
+      if (move.secondary?.boosts?.spe && move.secondary.chance === 100 && !battle.field.pseudoWeather.trickroom
+        && foes.some(f => alive(side.active).some(p => p.getActionSpeed() <= f.getActionSpeed() && 3 * p.getActionSpeed() > 2 * f.getActionSpeed()))) score += 0.45
       if (m.target === 'allAdjacent' && ally) score -= 1.5 * Math.min(damage(battle, me, ally, m.id), ally.hp / ally.maxhp)
       offer(`move ${n}`, score * weight)
     }
@@ -590,37 +651,44 @@ function choose(battle: Battle, side: Side, vary: Variation = {}): string {
   if (req.forceSwitch) return pickSwitches(battle, side, req.forceSwitch)
   const planned = new Map<Sim, number>()
   const incoming = new Set<Sim>()
-  // One Mega Evolution per game: the first Pokémon that can takes it.
-  let mega = true
   const mode = vary.policy ?? settings.policy[side.id as 'p1' | 'p2']
   // The slots the model moves: they are filled in last, so two can be chosen together.
   const learned: { i: number, suffix: string, options: Candidate[] }[] = []
-  const choices = (req.active ?? []).map((active, i) => {
+  const actives = req.active ?? []
+  const follows = (i: number) => !!actives[i]?.moves.some(m => FOLLOWS.includes(m.id))
+  // A Pokémon whose moves serve its partner's picks second, knowing what the partner does.
+  const order = follows(0) && !follows(1) && actives.length > 1 ? [1, 0] : actives.map((_, i) => i)
+  // One Mega Evolution per game: the first Pokémon that can takes it.
+  const megaSlot = actives.findIndex((active, i) => active.canMegaEvo && side.active[i] && !side.active[i].fainted)
+  let partner: string | undefined
+  const choices: string[] = []
+  for (const i of order) choices[i] = pick(actives[i]!, i)
+  function pick(active: ActiveRequest, i: number): string {
     const me = side.active[i]
     if (!me || me.fainted || me.volatiles.commanding) return 'pass'
-    const evolve = mega && active.canMegaEvo
+    const evolve = megaSlot === i
     const suffix = evolve ? ' mega' : ''
     if (vary.protect === i) {
       const n = active.moves.findIndex(m => !m.disabled && m.pp !== 0 && battle.dex.moves.get(m.id).stallingMove)
-      if (n >= 0 && !me.volatiles.stall) {
-        if (evolve) mega = false
-        return `move ${n + 1}${suffix}`
-      }
+      if (n >= 0 && !me.volatiles.stall) return `move ${n + 1}${suffix}`
     }
     const retreat = !vary.attacksOnly && pickRetreat(battle, side, me, active, incoming)
     if (retreat) {
       incoming.add(retreat)
+      partner = ''
       return `switch ${side.pokemon.indexOf(retreat) + 1}`
     }
-    if (evolve) mega = false
     const options = mode !== 'off' && policyOptions(battle, side, me, active, vary.attacksOnly)
     if (options) {
       learned.push({ i, suffix, options })
       return ''
     }
-    return pickMove(battle, side, me, active, planned, vary.attacksOnly) + suffix
-  })
+    const choice = pickMove(battle, side, me, active, planned, vary.attacksOnly, partner)
+    partner = active.moves[Number(choice.split(' ')[1]) - 1]?.id
+    return choice + suffix
+  }
   if (learned.length) {
+    learned.sort((a, b) => a.i - b.i)
     const picks = policyPick(battle, learned.map(l => l.options), mode)
     for (const [k, { i, suffix }] of learned.entries()) choices[i] = policyChoice(i, picks[k]!) + suffix
   }

@@ -296,6 +296,81 @@ describe('playGame', () => {
     expect(sim.damage(battle, rillaboom!, farigiraf!, 'grassyglide')).toBe(0)
   })
 
+  it('plays support moves for what the partner does and for what they can change', () => {
+    const set = (species: string, ability: string, moves: string[]) =>
+      ({ name: species, species, item: '', ability, nature: 'Hardy', moves, level: 50, gender: '', evs: {}, ivs: {} })
+    const battle = new Battle({ formatid: 'championsdoubles' as ID, seed: '1,2,3,4' })
+    battle.setPlayer('p1', { name: 'a', team: [set('Indeedee-F', 'Psychic Surge', ['followme', 'helpinghand', 'psychic']), set('Regidrago', 'Dragon\'s Maw', ['dragonenergy', 'dragonclaw']),
+      set('Incineroar', 'Blaze', ['fakeout', 'flareblitz']), set('Regieleki', 'Transistor', ['tailwind', 'recover', 'thunderbolt'])] as never })
+    battle.setPlayer('p2', { name: 'b', team: [set('Kangaskhan', 'Inner Focus', ['doubleedge']), set('Garchomp', 'Rough Skin', ['earthquake']),
+      set('Torkoal', 'Drought', ['eruption']), set('Snorlax', 'Thick Fat', ['bodyslam'])] as never })
+    const [indeedee, regidrago, incineroar, regieleki] = battle.sides[0]!.pokemon
+    const [kangaskhan, garchomp, torkoal, snorlax] = battle.sides[1]!.pokemon
+    const lead = (one: typeof indeedee, two: typeof indeedee) => {
+      for (const p of battle.sides[0]!.pokemon) p.isActive = p === one || p === two
+      battle.sides[0]!.active = [one!, two!]
+    }
+    battle.sides[1]!.active = battle.sides[1]!.pokemon.slice(0, 2)
+    for (const p of battle.sides[1]!.active) p.isActive = true
+    const request = (p: typeof indeedee) => ({ moves: p!.moves.map(id => ({ id, target: battle.dex.moves.get(id).target as string })) })
+    /** How often each choice comes out of 200 picks. */
+    const picks = (me: typeof indeedee, partner?: string) => {
+      const seen: Record<string, number> = {}
+      for (let i = 0; i < 200; i++) {
+        const choice = sim.pickMove(battle, battle.sides[0]!, me!, request(me), new Map(), false, partner)
+        seen[choice] = (seen[choice] ?? 0) + 1
+      }
+      return (choice: string) => seen[choice] ?? 0
+    }
+
+    // Follow Me covers the partner's big hit more often than a plain one, and never a partner that protects or leaves.
+    lead(indeedee, regidrago)
+    expect(picks(indeedee, 'dragonenergy')('move 1')).toBeGreaterThan(picks(indeedee, 'dragonclaw')('move 1') + 20)
+    expect(picks(indeedee, 'protect')('move 1')).toBe(0)
+    expect(picks(indeedee, '')('move 1')).toBe(0)
+    // Helping Hand only goes behind an attack.
+    expect(picks(indeedee, 'dragonclaw')('move 2 -2')).toBeGreaterThan(0)
+    expect(picks(indeedee, 'protect')('move 2 -2')).toBe(0)
+
+    // Fake Out is not aimed at a foe that does not flinch.
+    lead(incineroar, regidrago)
+    const fake = picks(incineroar)
+    expect(fake('move 1 1')).toBe(0)
+    expect(fake('move 1 2')).toBeGreaterThan(100)
+
+    // Tailwind is set to outrun a foe, not by a side that already outruns them all. A healing move waits for the HP to be down.
+    lead(regieleki, regidrago)
+    const slower = picks(regieleki)
+    expect(slower('move 1')).toBeGreaterThan(0)
+    expect(slower('move 2')).toBe(0)
+    kangaskhan!.fainted = garchomp!.fainted = true
+    battle.sides[1]!.active = [torkoal!, snorlax!]
+    regieleki!.hp = Math.floor(regieleki!.maxhp / 3)
+    const faster = picks(regieleki)
+    expect(faster('move 1')).toBe(0)
+    expect(faster('move 2')).toBeGreaterThan(0)
+  })
+
+  it('aims a burn at the physical attacker and keeps Wide Guard for a foe with a spread move', () => {
+    const set = (species: string, ability: string, moves: string[]) =>
+      ({ name: species, species, item: '', ability, nature: 'Hardy', moves, level: 50, gender: '', evs: {}, ivs: {} })
+    const battle = new Battle({ formatid: 'championsdoubles' as ID, seed: '1,2,3,4' })
+    battle.setPlayer('p1', { name: 'a', team: [set('Rotom-Wash', 'Levitate', ['willowisp', 'wideguard', 'hydropump']), set('Incineroar', 'Blaze', ['flareblitz'])] as never })
+    battle.setPlayer('p2', { name: 'b', team: [set('Hydreigon', 'Levitate', ['dracometeor', 'amovenobodyknows']), set('Garchomp', 'Rough Skin', ['dragonclaw'])] as never })
+    for (const side of battle.sides) {
+      side.active = side.pokemon.slice(0, 2)
+      for (const p of side.active) p.isActive = true
+    }
+    // A move the simulator does not know is read without a crash.
+    const rotom = battle.sides[0]!.pokemon[0]!
+    const request = { moves: rotom.moves.map(id => ({ id, target: battle.dex.moves.get(id).target as string })) }
+    const seen = new Set<string>()
+    for (let i = 0; i < 300; i++) seen.add(sim.pickMove(battle, battle.sides[0]!, rotom, request, new Map()))
+    expect(seen.has('move 1 2')).toBe(true)
+    expect(seen.has('move 1 1')).toBe(false)
+    expect(seen.has('move 2')).toBe(false)
+  })
+
   it('needs a move on every member', () => {
     expect(playable(STRONG)).toBe(true)
     expect(playable([{ ...STRONG[0]!, moves: [] }])).toBe(false)

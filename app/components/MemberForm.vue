@@ -57,7 +57,10 @@ function setSpecies(species: string) {
 <template>
   <div class="space-y-5">
     <div class="flex items-center gap-3">
-      <PokemonSprite :species="forme" />
+      <PokemonSprite
+        :species="forme"
+        class="size-10"
+      />
       <div class="flex flex-wrap gap-1">
         <TypeBadge
           v-for="type in typesOf(forme)"
@@ -66,10 +69,6 @@ function setSpecies(species: string) {
         />
       </div>
     </div>
-
-    <p class="text-sm text-muted">
-      {{ t('form.legality') }}
-    </p>
 
     <UFormField :label="t('form.species')">
       <USelectMenu

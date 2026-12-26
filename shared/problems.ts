@@ -8,6 +8,8 @@ export const SOLID = 50
 export const unanswered = (matchups: Matchup[]) => matchups.filter(m => (m.answer?.max ?? 0) < SOLID)
 /** Threats that knock a member out in one blow on any damage roll. */
 export const withKo = (matchups: Matchup[]) => matchups.filter(m => m.kos.length)
+/** For each member, in team order, how many threats knock it out in one blow on any damage roll. */
+export const koCounts = (team: Member[], matchups: Matchup[]) => team.map(m => matchups.filter(x => x.kos.includes(m.species)).length)
 /** Types more members are weak to than resist, the most lopsided first. */
 export const exposedTypes = (chart: TypeRow[]) =>
   chart.filter(r => r.weak > r.resist).sort((a, b) => (b.weak - b.resist) - (a.weak - a.resist) || b.weak - a.weak)
@@ -45,8 +47,8 @@ export function problems({ team, matchups, chart, roles, speeds }: Analysis, res
   const ko = withKo(matchups)
   if (ko.length) {
     const worst = ko.reduce((a, b) => (b.kos.length > a.kos.length ? b : a))
-    const exposed = team
-      .map(m => ({ name: m.species, count: ko.filter(x => x.kos.includes(m.species)).length }))
+    const exposed = koCounts(team, ko)
+      .map((count, i) => ({ name: team[i]!.species, count }))
       .reduce((a, b) => (b.count > a.count ? b : a))
     found.push({ kind: 'ko', screen: 'threats', count: ko.length, total, worst: { name: worst.threat.name, usage: worst.threat.usage, kos: worst.kos.length }, exposed })
   }

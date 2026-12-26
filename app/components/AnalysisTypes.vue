@@ -7,16 +7,7 @@ const team = useTeam()
 const { chart } = useAnalysis()
 const all = ref(false)
 
-/** Label and colours of a cell, by how much damage the member takes. Each pair keeps its text at 4.5:1. */
-const CELL: Record<number, { text: string, tone: string, legend?: string }> = {
-  4: { text: '4×', tone: 'bg-red-800 text-white', legend: 'x4' },
-  2: { text: '2×', tone: 'bg-red-300 text-red-900', legend: 'x2' },
-  1: { text: '1×', tone: 'bg-elevated' },
-  0.5: { text: '½', tone: 'bg-green-100 text-green-800', legend: 'half' },
-  0.25: { text: '¼', tone: 'bg-green-300 text-green-900', legend: 'quarter' },
-  0: { text: '0', tone: 'bg-zinc-700 text-white', legend: 'immune' },
-}
-const LEGEND = [4, 2, 0.5, 0.25, 0].map(x => CELL[x]!)
+const LEGEND = [4, 2, 0.5, 0.25, 0].map(x => TYPE_CELL[x]!)
 
 const exposed = computed(() => exposedTypes(chart.value))
 const even = computed(() => chart.value.filter(r => r.weak === r.resist).sort((a, b) => b.weak - a.weak))
@@ -110,9 +101,9 @@ const groups = computed(() => [
             v-for="(x, i) in row.mults"
             :key="i"
             class="h-7 rounded text-xs font-bold"
-            :class="CELL[x]?.tone"
+            :class="TYPE_CELL[x]?.tone"
           >
-            <span :class="{ 'sr-only': x === 1 }">{{ CELL[x]?.text ?? `${x}×` }}</span>
+            <span :class="{ 'sr-only': x === 1 }">{{ TYPE_CELL[x]?.text ?? `${x}×` }}</span>
           </td>
           <td
             class="text-[13px] tabular-nums"

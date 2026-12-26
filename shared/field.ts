@@ -50,3 +50,17 @@ export function tally({ games, wins, ties }: { games: number, wins: number, ties
 
 /** Half-width of the 95% interval of a win rate measured over `games` games, in points. */
 export const margin = (rate: number, games: number) => (games ? 196 * Math.sqrt(rate * (1 - rate) / games) : 0)
+
+/** A doubles game needs two Pokémon on the field, and each one a move to choose: a smaller team cannot be simulated. */
+export const playable = (team: Member[]) => team.length >= 2 && team.every(m => m.moves.length > 0)
+
+/** A short fingerprint of the field: it changes when any opponent's team does, as the daily refresh can make it. */
+export function fingerprint(teams: Opponent[] = field) {
+  let hash = 5381
+  for (const char of JSON.stringify(teams)) hash = (hash * 33 ^ char.charCodeAt(0)) >>> 0
+  return hash.toString(36)
+}
+
+/** A saved result still stands when it was played by this very team against today's field. */
+export const stands = (saved: { team?: string, field?: string } | null | undefined, team: Member[], key = fingerprint()) =>
+  !!saved && saved.team === JSON.stringify(team) && saved.field === key

@@ -59,13 +59,16 @@ Timid Nature
 
 const { t } = useI18n()
 const team = useTeam()
-const editing = ref(-1)
-const editOpen = computed({ get: () => editing.value >= 0, set: (open) => { if (!open) editing.value = -1 } })
+const { editing, managing } = useReport()
 
 /** The member whose detail is open under its row of tiles. */
 const open = ref(-1)
 // Closed when a Pokémon comes or goes, and when another team is imported.
-watch([team, () => team.value.length], () => (open.value = -1))
+watch([team, () => team.value.length], () => {
+  open.value = -1
+  // An emptied team has nothing to manage: the first screen takes over.
+  if (!team.value.length) managing.value = false
+})
 
 const tiles = computed(() => team.value.map((m) => {
   const forme = battleForme(m.species, m.item)
@@ -94,6 +97,8 @@ function runImport(text: string) {
     : t('import.none')
   if (!members.length) return false
   team.value = members
+  // The new team's report is what comes next.
+  managing.value = false
   return true
 }
 
@@ -103,13 +108,14 @@ function confirmImport() {
 </script>
 
 <template>
-  <section class="space-y-3">
-    <div class="flex items-baseline justify-between">
-      <h2 class="text-lg font-bold">
-        {{ t('team.heading') }}
-      </h2>
-      <span class="text-xs tabular-nums text-toned">{{ t('team.count', { n: team.length }) }}</span>
-    </div>
+  <!-- No team yet: the first screen. With a team, the same controls live in a sheet the report opens. -->
+  <section
+    v-if="!team.length"
+    class="space-y-3"
+  >
+    <h2 class="text-lg font-bold">
+      {{ t('team.heading') }}
+    </h2>
     <div class="flex gap-2">
       <UButton
         icon="i-lucide-plus"
@@ -129,7 +135,6 @@ function confirmImport() {
         {{ t('team.import') }}
       </UButton>
       <UButton
-        v-if="!team.length"
         color="neutral"
         variant="outline"
         icon="i-lucide-sparkles"
@@ -138,231 +143,235 @@ function confirmImport() {
       >
         {{ t('team.example') }}
       </UButton>
-      <UButton
-        v-else
-        color="neutral"
-        variant="outline"
-        icon="i-lucide-trash-2"
-        class="min-h-11 flex-1 justify-center"
-        @click="team = []"
-      >
-        {{ t('team.clear') }}
-      </UButton>
     </div>
 
-    <p
-      v-if="!team.length"
-      class="rounded-lg border border-dashed border-default p-6 text-center text-sm text-muted"
-    >
+    <p class="rounded-lg border border-dashed border-default p-6 text-center text-sm text-muted">
       {{ t('team.empty') }}
     </p>
+  </section>
 
-    <template v-else>
-      <div class="grid grid-cols-2 gap-2">
-        <template
-          v-for="(tile, i) in tiles"
-          :key="i"
-        >
-          <button
-            type="button"
-            class="flex min-w-0 flex-col gap-2.5 rounded-lg border p-2.5 text-left"
-            :class="open === i ? 'border-inverted bg-elevated' : 'border-default'"
-            :aria-expanded="open === i"
-            @click="open = open === i ? -1 : i"
+  <USlideover
+    v-model:open="managing"
+    side="bottom"
+    :title="t('team.heading')"
+    :description="t('team.count', { n: team.length })"
+    :close="{ class: 'size-11 justify-center' }"
+    :ui="SHEET"
+    @after:leave="refocusLater"
+  >
+    <template #body>
+      <div class="space-y-3">
+        <div class="flex gap-2">
+          <UButton
+            icon="i-lucide-plus"
+            class="min-h-11 flex-1 justify-center"
+            :disabled="team.length >= 6"
+            @click="add"
           >
-            <span class="flex min-w-0 items-start gap-2">
-              <PokemonSprite
-                :species="tile.forme"
-                class="size-10"
-              />
-              <span class="flex min-w-0 flex-1 flex-col gap-1">
-                <span class="flex items-start gap-1">
-                  <span class="min-w-0 break-words font-semibold leading-[18px]">{{ tile.forme }}</span>
-                  <UIcon
-                    v-if="tile.illegal.length"
-                    name="i-lucide-triangle-alert"
-                    class="size-4 shrink-0 text-error"
-                  />
-                  <span
-                    v-if="tile.illegal.length"
-                    class="sr-only"
-                  >{{ t('team.warning') }}</span>
-                </span>
-                <span class="flex flex-wrap gap-[3px]">
-                  <TypeBadge
-                    v-for="type in tile.types"
-                    :key="type"
-                    :type="type"
-                  />
-                </span>
-              </span>
-            </span>
-            <span class="grid grid-cols-3 gap-x-2.5 gap-y-2">
-              <span
-                v-for="s in STATS"
-                :key="s"
-                class="flex min-w-0 flex-col gap-px"
-              >
-                <span class="text-[10px] font-medium leading-3 tracking-wide text-muted">{{ t(`stat.${s}`) }}</span>
-                <span class="text-[15px] font-bold leading-[18px] tabular-nums">{{ tile.stats[s] }}</span>
-                <span
-                  aria-hidden="true"
-                  class="block h-[3px] rounded-sm bg-accented"
-                ><span
-                  class="block h-full rounded-sm bg-zinc-500"
-                  :style="{ width: `${Math.round(100 * tile.stats[s] / top)}%` }"
-                /></span>
-              </span>
-            </span>
-          </button>
+            {{ t('team.add') }}
+          </UButton>
+          <UButton
+            color="neutral"
+            variant="outline"
+            icon="i-lucide-clipboard-paste"
+            class="min-h-11 flex-1 justify-center"
+            @click="importOpen = true"
+          >
+            {{ t('team.import') }}
+          </UButton>
+          <UButton
+            color="neutral"
+            variant="outline"
+            icon="i-lucide-trash-2"
+            class="min-h-11 flex-1 justify-center"
+            @click="team = []"
+          >
+            {{ t('team.clear') }}
+          </UButton>
+        </div>
 
-          <div
-            v-if="detailAfter === i && tiles[open]"
-            class="col-span-2 space-y-2.5 rounded-lg border border-inverted bg-elevated p-3"
+        <div class="grid grid-cols-2 gap-2">
+          <template
+            v-for="(tile, i) in tiles"
+            :key="i"
           >
-            <h3 class="font-semibold">
-              {{ tiles[open]!.forme }}
-            </h3>
-            <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-[13px]">
-              <dt class="text-muted">
-                {{ t('form.item') }}
-              </dt>
-              <dd class="font-medium">
-                {{ tiles[open]!.m.item || t('team.noItem') }}
-              </dd>
-              <dt class="text-muted">
-                {{ t('form.ability') }}
-              </dt>
-              <dd class="font-medium">
-                {{ tiles[open]!.m.ability }}
-              </dd>
-              <dt class="text-muted">
-                {{ t('form.nature') }}
-              </dt>
-              <dd class="font-medium">
-                {{ tiles[open]!.m.nature }}
-              </dd>
-              <dt class="text-muted">
-                {{ t('form.points') }}
-              </dt>
-              <dd class="font-medium">
-                {{ spreadText(tiles[open]!.m.sp, s => t(`stat.${s}`)) }}
-              </dd>
-            </dl>
-            <div>
-              <h4 class="mb-1 text-xs text-muted">
-                {{ t('form.moves') }}
-              </h4>
-              <ul
-                v-if="tiles[open]!.m.moves.length"
-                class="grid grid-cols-2 gap-1.5"
-              >
-                <li
-                  v-for="move in tiles[open]!.m.moves"
-                  :key="move"
-                  class="rounded-md border border-default bg-default px-2 py-1.5 text-[13px] font-medium"
-                >
-                  {{ move }}
-                </li>
-              </ul>
-              <p
-                v-else
-                class="text-[13px] font-medium"
-              >
-                {{ t('team.noMoves') }}
-              </p>
-            </div>
-            <p
-              v-if="tiles[open]!.illegal.length"
-              class="text-[13px] font-medium text-error"
+            <button
+              type="button"
+              class="flex min-w-0 flex-col gap-2.5 rounded-lg border p-2.5 text-left"
+              :class="open === i ? 'border-inverted bg-elevated' : 'border-default'"
+              :aria-expanded="open === i"
+              @click="open = open === i ? -1 : i"
             >
-              {{ t('team.illegal', { moves: tiles[open]!.illegal.join(', ') }) }}
-            </p>
-            <div class="flex gap-2">
-              <UButton
-                color="neutral"
-                variant="outline"
-                icon="i-lucide-pencil"
-                class="min-h-11 flex-1 justify-center"
-                :aria-label="t('team.edit', { name: tiles[open]!.m.species })"
-                @click="editing = open"
+              <span class="flex min-w-0 items-start gap-2">
+                <PokemonSprite
+                  :species="tile.forme"
+                  class="size-10"
+                />
+                <span class="flex min-w-0 flex-1 flex-col gap-1">
+                  <span class="flex items-start gap-1">
+                    <span class="min-w-0 break-words font-semibold leading-[18px]">{{ tile.forme }}</span>
+                    <UIcon
+                      v-if="tile.illegal.length"
+                      name="i-lucide-triangle-alert"
+                      class="size-4 shrink-0 text-error"
+                    />
+                    <span
+                      v-if="tile.illegal.length"
+                      class="sr-only"
+                    >{{ t('team.warning') }}</span>
+                  </span>
+                  <span class="flex flex-wrap gap-[3px]">
+                    <TypeBadge
+                      v-for="type in tile.types"
+                      :key="type"
+                      :type="type"
+                    />
+                  </span>
+                </span>
+              </span>
+              <span class="grid grid-cols-3 gap-x-2.5 gap-y-2">
+                <span
+                  v-for="s in STATS"
+                  :key="s"
+                  class="flex min-w-0 flex-col gap-px"
+                >
+                  <span class="text-[10px] font-medium leading-3 tracking-wide text-muted">{{ t(`stat.${s}`) }}</span>
+                  <span class="text-[15px] font-bold leading-[18px] tabular-nums">{{ tile.stats[s] }}</span>
+                  <span
+                    aria-hidden="true"
+                    class="block h-[3px] rounded-sm bg-accented"
+                  ><span
+                    class="block h-full rounded-sm bg-zinc-500"
+                    :style="{ width: `${Math.round(100 * tile.stats[s] / top)}%` }"
+                  /></span>
+                </span>
+              </span>
+            </button>
+
+            <div
+              v-if="detailAfter === i && tiles[open]"
+              class="col-span-2 space-y-2.5 rounded-lg border border-inverted bg-elevated p-3"
+            >
+              <h3 class="font-semibold">
+                {{ tiles[open]!.forme }}
+              </h3>
+              <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-[13px]">
+                <dt class="text-muted">
+                  {{ t('form.item') }}
+                </dt>
+                <dd class="font-medium">
+                  {{ tiles[open]!.m.item || t('team.noItem') }}
+                </dd>
+                <dt class="text-muted">
+                  {{ t('form.ability') }}
+                </dt>
+                <dd class="font-medium">
+                  {{ tiles[open]!.m.ability }}
+                </dd>
+                <dt class="text-muted">
+                  {{ t('form.nature') }}
+                </dt>
+                <dd class="font-medium">
+                  {{ tiles[open]!.m.nature }}
+                </dd>
+                <dt class="text-muted">
+                  {{ t('form.points') }}
+                </dt>
+                <dd class="font-medium">
+                  {{ spreadText(tiles[open]!.m.sp, s => t(`stat.${s}`)) }}
+                </dd>
+              </dl>
+              <div>
+                <h4 class="mb-1 text-xs text-muted">
+                  {{ t('form.moves') }}
+                </h4>
+                <ul
+                  v-if="tiles[open]!.m.moves.length"
+                  class="grid grid-cols-2 gap-1.5"
+                >
+                  <li
+                    v-for="move in tiles[open]!.m.moves"
+                    :key="move"
+                    class="rounded-md border border-default bg-default px-2 py-1.5 text-[13px] font-medium"
+                  >
+                    {{ move }}
+                  </li>
+                </ul>
+                <p
+                  v-else
+                  class="text-[13px] font-medium"
+                >
+                  {{ t('team.noMoves') }}
+                </p>
+              </div>
+              <p
+                v-if="tiles[open]!.illegal.length"
+                class="text-[13px] font-medium text-error"
               >
-                {{ t('team.editShort') }}
-              </UButton>
-              <UButton
-                color="error"
-                variant="outline"
-                icon="i-lucide-x"
-                class="min-h-11 flex-1 justify-center"
-                :aria-label="t('team.remove', { name: tiles[open]!.m.species })"
-                @click="team.splice(open, 1)"
-              >
-                {{ t('team.removeShort') }}
-              </UButton>
+                {{ t('team.illegal', { moves: tiles[open]!.illegal.join(', ') }) }}
+              </p>
+              <div class="flex gap-2">
+                <UButton
+                  color="neutral"
+                  variant="outline"
+                  icon="i-lucide-pencil"
+                  class="min-h-11 flex-1 justify-center"
+                  :aria-label="t('team.edit', { name: tiles[open]!.m.species })"
+                  @click="editing = open"
+                >
+                  {{ t('team.editShort') }}
+                </UButton>
+                <UButton
+                  color="error"
+                  variant="outline"
+                  icon="i-lucide-x"
+                  class="min-h-11 flex-1 justify-center"
+                  :aria-label="t('team.remove', { name: tiles[open]!.m.species })"
+                  @click="team.splice(open, 1)"
+                >
+                  {{ t('team.removeShort') }}
+                </UButton>
+              </div>
             </div>
-          </div>
-        </template>
+          </template>
+        </div>
       </div>
-      <p class="text-xs text-muted">
-        {{ t('team.hint') }}
+    </template>
+  </USlideover>
+
+  <UModal
+    v-model:open="importOpen"
+    :title="t('import.title')"
+    :description="t('import.hint')"
+    :close="{ class: 'size-11 justify-center' }"
+    @after:leave="refocusLater"
+  >
+    <template #body>
+      <UFormField :label="t('import.label')">
+        <UTextarea
+          v-model="paste"
+          :rows="12"
+          class="w-full font-mono"
+          placeholder="Sneasler @ White Herb&#10;Ability: Unburden&#10;EVs: 32 Atk / 32 Spe&#10;Jolly Nature&#10;- Close Combat"
+        />
+      </UFormField>
+      <p
+        v-if="importNote"
+        class="mt-2 text-sm text-warning"
+        role="status"
+      >
+        {{ importNote }}
       </p>
     </template>
-
-    <UModal
-      v-model:open="editOpen"
-      :title="team[editing]?.species"
-      :close="{ class: 'size-11 justify-center' }"
-    >
-      <template #body>
-        <MemberForm
-          v-if="team[editing]"
-          :member="team[editing]!"
-        />
-      </template>
-      <template #footer>
-        <UButton
-          block
-          class="min-h-11"
-          @click="editing = -1"
-        >
-          {{ t('form.done') }}
-        </UButton>
-      </template>
-    </UModal>
-
-    <UModal
-      v-model:open="importOpen"
-      :title="t('import.title')"
-      :description="t('import.hint')"
-      :close="{ class: 'size-11 justify-center' }"
-    >
-      <template #body>
-        <UFormField :label="t('import.label')">
-          <UTextarea
-            v-model="paste"
-            :rows="12"
-            class="w-full font-mono"
-            placeholder="Sneasler @ White Herb&#10;Ability: Unburden&#10;EVs: 32 Atk / 32 Spe&#10;Jolly Nature&#10;- Close Combat"
-          />
-        </UFormField>
-        <p
-          v-if="importNote"
-          class="mt-2 text-sm text-warning"
-          role="status"
-        >
-          {{ importNote }}
-        </p>
-      </template>
-      <template #footer>
-        <UButton
-          block
-          class="min-h-11"
-          :disabled="!paste.trim()"
-          @click="confirmImport"
-        >
-          {{ t('import.confirm') }}
-        </UButton>
-      </template>
-    </UModal>
-  </section>
+    <template #footer>
+      <UButton
+        block
+        class="min-h-11"
+        :disabled="!paste.trim()"
+        @click="confirmImport"
+      >
+        {{ t('import.confirm') }}
+      </UButton>
+    </template>
+  </UModal>
 </template>

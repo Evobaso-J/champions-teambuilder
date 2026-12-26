@@ -21,16 +21,6 @@ const rows = computed(() => (sort.value === 'usage'
 /** The threat whose detail is open under its row. */
 const open = ref('')
 
-const sure = (hit: Hit | null) => !!hit && hit.min >= 100
-/** A cell's colour: the harder the hit, the darker. Text stays at 4.5:1 on every shade. */
-function heat(hit: Hit | null) {
-  if (!hit) return {}
-  if (sure(hit)) return { backgroundColor: '#991b1b', color: '#fff' }
-  // Red over white, at most 70% so dark text stays readable.
-  const alpha = Math.min(hit.max, 100) / 100 * 0.7
-  const mix = (c: number) => Math.round(255 - (255 - c) * alpha)
-  return { backgroundColor: `rgb(${mix(220)},${mix(38)},${mix(38)})`, color: '#18181b' }
-}
 const SCALE = [0, 25, 50, 75, 100].map(max => ({ max, style: heat({ attacker: '', defender: '', move: '', min: 0, max }) }))
 const answerTone = (hit: Hit | null) => ((hit?.max ?? 0) < SOLID ? 'text-error' : sure(hit) ? 'text-success' : '')
 </script>
@@ -148,16 +138,7 @@ const answerTone = (hit: Hit | null) => ((hit?.max ?? 0) < SOLID ? 'text-error' 
               :key="i"
               class="py-[1.5px]"
             >
-              <span
-                class="flex h-[38px] flex-col items-center justify-center rounded text-[11px] font-bold leading-[13px] tabular-nums ring-1 ring-inset ring-black/10"
-                :style="heat(hit)"
-              >
-                <template v-if="hit">
-                  <span v-if="sure(hit)">{{ t('threats.ko') }}</span>
-                  <span>{{ hit.max }}<span class="sr-only">%</span></span>
-                </template>
-                <template v-else>–</template>
-              </span>
+              <ThreatCell :hit="hit" />
             </td>
           </tr>
           <tr v-if="open === row.threat.name">

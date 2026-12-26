@@ -1,4 +1,4 @@
-import { WATCHED, field, schedule } from '~~/shared/field'
+import { WATCHED, field, fingerprint, schedule, stands } from '~~/shared/field'
 import type { Job } from '~~/shared/field'
 import { addGame, pattern, watchable } from '~~/shared/reasons'
 import type { Pattern } from '~~/shared/reasons'
@@ -24,6 +24,8 @@ interface Simulation {
 
 /** `errors`: choices in the game that a person would not make. `waste`: the HP bars its choices left on the table, see `judged` in shared/sim.ts. */
 export interface Replay { game: number, won: boolean, tied?: boolean, seat: 'p1' | 'p2', errors: number, waste: number, log: string[] }
+/** The games of a run: it starts by itself, so there is one size, the one whose margin is about ±2 points. */
+export const RUN_GAMES = 4000
 /** Games run on this many threads at most: more starves the page on big machines and gains little. */
 const MAX_WORKERS = 8
 
@@ -34,12 +36,12 @@ let pool: Worker[] = []
 // v3: games are kept with their errors, opponents with their pattern and its leads.
 const KEY = 'simulation-v3'
 
-/** The last finished simulation, if it was played with this very team against today's field. */
+/** The last finished simulation, if it was played with this very team against today's field: the field is refreshed daily. */
 function load(team: Member[]): Simulation {
   try {
     for (const old of ['simulation-v1', 'simulation-v2']) localStorage.removeItem(old)
     const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null')
-    if (saved?.team === JSON.stringify(team) && saved.state?.opponents?.length === field.length) {
+    if (stands(saved, team) && saved.state?.opponents?.length === field.length) {
       for (const o of saved.state.opponents) o.replays = o.replays.map(markRaw)
       return { ...saved.state, running: false, scouting: undefined }
     }
@@ -50,7 +52,7 @@ function load(team: Member[]): Simulation {
 
 /** Keeps a finished simulation for the next visit, next to the team it belongs to. */
 function save(team: Member[], state: Simulation) {
-  const write = (kept: Simulation) => localStorage.setItem(KEY, JSON.stringify({ team: JSON.stringify(team), state: kept }))
+  const write = (kept: Simulation) => localStorage.setItem(KEY, JSON.stringify({ team: JSON.stringify(team), field: fingerprint(), state: kept }))
   try {
     write(state)
   }
@@ -137,7 +139,8 @@ export function useSimulation() {
       again.length = 0
       try {
         const copy = URL.createObjectURL(await (await fetch(workerUrl)).blob())
-        done = await playOn(copy)
+        // A newer run may have started while the file was read: the threads are its own now.
+        if (mine === run) done = await playOn(copy)
         URL.revokeObjectURL(copy)
       }
       catch { /* the file cannot be read either */ }
@@ -146,7 +149,7 @@ export function useSimulation() {
     return done
   }
 
-  async function start(total: number) {
+  async function start(total = RUN_GAMES) {
     const mine = ++run
     stop()
     state.value = { ...empty(), running: true, total }

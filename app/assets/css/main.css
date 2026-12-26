@@ -15,8 +15,8 @@
   --ui-warning: var(--ui-color-warning-400);
 }
 
-/* Focus moved by the keyboard scrolls into view above the fixed bottom bar, not behind it. */
-html {
+/* Focus moved by the keyboard scrolls into view above a problem's action bar, not behind it. */
+html:has(.action-bar) {
   scroll-padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
 }
 

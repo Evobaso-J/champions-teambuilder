@@ -173,9 +173,9 @@ export function killer({ lost, falls, by }: Pattern) {
 }
 
 /** A game kept to watch, with what choosing among them needs. */
-interface Kept { game: number, won: boolean, tied?: boolean, errors: number, waste?: number }
+interface Kept { game: number, won: boolean, tied?: boolean, errors: number, waste: number }
 // The errors first: they are certain, while the waste is the planner's opinion.
-const cleanest = (a: Kept, b: Kept) => a.errors - b.errors || (a.waste ?? 0) - (b.waste ?? 0) || a.game - b.game
+const cleanest = (a: Kept, b: Kept) => a.errors - b.errors || a.waste - b.waste || a.game - b.game
 
 /**
  * The games worth watching out of `kept`: those where the bot erred least, the lost ones first and half

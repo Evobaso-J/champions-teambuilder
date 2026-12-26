@@ -26,6 +26,6 @@ addEventListener('message', (event: MessageEvent<{ job: Job, team: Member[] }>) 
   const foe = field[job.opponent]!.members
   // Seats alternate so the team does not always play from the same side.
   const result = job.swap ? 1 - playGame(foe, team, job.seed, keep, see, judge) : playGame(team, foe, job.seed, keep, see, judge)
-  // Every log goes back: the page keeps the few worth watching and drops the rest.
-  ;(self as unknown as Worker).postMessage({ job, result, log, errors: errors(log), brought: brought ?? [], foeLead, falls: falls(log, seat), ...job.judge && { waste } })
+  // Only a judged game can be kept to watch: the others send no log, hundreds of lines each.
+  ;(self as unknown as Worker).postMessage({ job, result, brought: brought ?? [], foeLead, falls: falls(log, seat), ...job.judge && { log, errors: errors(log), waste } })
 })

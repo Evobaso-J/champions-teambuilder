@@ -897,14 +897,54 @@ function plan(battle: Battle, side: Side, mode: 'few' | 'all'): string {
   return best([...scores.keys(), together.join(', '), ...guided])
 }
 
+/**
+ * What each thing a slot could do is worth next to the other slot's part of `usual`, as the planner rates it:
+ * the standing in HP bars after `depth` turns, averaged over `tries`. Empty when there is nothing to choose.
+ */
+export function rateOptions(battle: Battle, side: Side, usual: string): { option: string, score: number }[][] {
+  const req = side.activeRequest as { active?: ActiveRequest[] }
+  if (!req.active) return []
+  const state = battle.toJSON()
+  const parts = usual.split(', ')
+  return req.active.map((active, i) => {
+    if (!parts[i] || parts[i] === 'pass') return []
+    const suffix = parts[i]!.endsWith(' mega') ? ' mega' : ''
+    const options = slotOptions(battle, side, i, active, suffix).filter(o => !o.startsWith('switch') || !parts.includes(o))
+    return [...new Set([parts[i]!, ...options])].map(option => ({
+      option,
+      score: tryOut(battle, side, state, parts.map((part, k) => (k === i ? option : part)).join(', ')) / settings.tries,
+    }))
+  })
+}
+
+/**
+ * What `choice` leaves on the table, in HP bars: how much more the best thing each slot could do was worth,
+ * rated one turn ahead and summed. One turn is what the planner judges best, and it is the turn a viewer of the
+ * replay sees. It is hindsight, as the viewer's is: the foe's answer is the one it draws, so a good choice that
+ * the answer made useless counts too. It ranks games; it does not tell a blunder from bad luck.
+ * The battle itself is left as it was, so a judged game is the same game.
+ */
+export function judged(battle: Battle, side: Side, choice: string): number {
+  const { depth, tries } = settings
+  // shortcut: one try an option, so that every game of a run can be judged: over a game its waste ranks 60 games
+  // like nine tries do at 0.70 (three: 0.89, at 2.6 times the time), judge the best again if that is too loose.
+  Object.assign(settings, { depth: { p1: 1, p2: 1 }, tries: 1 })
+  try {
+    return rateOptions(battle, side, choice).reduce((sum, options) => sum + Math.max(0, ...options.map(o => o.score - options[0]!.score)), 0)
+  }
+  finally {
+    Object.assign(settings, { depth, tries })
+  }
+}
+
 /** Choices the simulator refused since the module loaded. Tests keep this empty. */
 export const refused: string[] = []
 
 /**
  * Plays one game. Returns 1 when `a` wins, 0 when `b` wins, 0.5 for a tie or a game that never ends.
- * `onTurn` sees the battle at the start of every turn.
+ * `onTurn` sees the battle at the start of every turn, `onChoice` each side's choice before it is played.
  */
-export function playGame(a: Member[], b: Member[], seed: number, debug?: (log: string[]) => void, onTurn?: (battle: Battle) => void): number {
+export function playGame(a: Member[], b: Member[], seed: number, debug?: (log: string[]) => void, onTurn?: (battle: Battle) => void, onChoice?: (battle: Battle, side: Side, choice: string) => void): number {
   const battle = new Battle({ formatid: FORMAT, seed: [seed, seed >>> 8, seed >>> 16, 1].map(x => x & 0xffff).join(',') as PRNGSeed })
   battle.setPlayer('p1', { name: 'a', team: a.map(toSet) })
   battle.setPlayer('p2', { name: 'b', team: b.map(toSet) })
@@ -914,7 +954,9 @@ export function playGame(a: Member[], b: Member[], seed: number, debug?: (log: s
       battle,
       (side) => {
         const mode = settings.plan[side.id as 'p1' | 'p2']
-        return mode === 'none' ? choose(battle, side) : plan(battle, side, mode)
+        const choice = mode === 'none' ? choose(battle, side) : plan(battle, side, mode)
+        onChoice?.(battle, side, choice)
+        return choice
       },
       (side, choice) => refused.push(`${side.choice.error} << ${choice}`),
     )

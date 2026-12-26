@@ -374,6 +374,38 @@ describe('playGame', () => {
     expect(seen.has('move 2')).toBe(false)
   })
 
+  it('judges a walled Regidrago better off switching out than attacking', () => {
+    // Regidrago and Whimsicott lead into Floette and Whimsicott: its Dragon moves do nothing to either.
+    const [mine, foe] = [field[2]!.members, field[5]!.members]
+    const at = (team: typeof mine, ...names: string[]) => names.map(n => team.findIndex(m => m.species.startsWith(n)))
+    sim.settings.four = { p1: at(mine, 'Regidrago', 'Whimsicott', 'Metagross', 'Sneasler'), p2: at(foe, 'Floette', 'Whimsicott', 'Garchomp', 'Kingambit') }
+    let seen = false
+    const before = JSON.stringify([sim.settings.depth, sim.settings.tries])
+    playGame(mine, foe, 1, undefined, undefined, (battle, side, choice) => {
+      // Turn 0 is the team preview: the first choice of moves comes on turn 1.
+      if (seen || side.id !== 'p1' || !battle.turn) return
+      seen = true
+      const partner = choice.split(', ')[1]!
+      const [regidrago] = sim.rateOptions(battle, side, `move 1, ${partner}`)
+      expect(regidrago!.reduce((a, b) => (b.score > a.score ? b : a)).option).toMatch(/^switch/)
+      // Dragon Energy into two Fairies leaves more on the table than the switch does.
+      const leave = regidrago!.find(o => o.option.startsWith('switch'))!.option
+      expect(sim.judged(battle, side, `${leave}, ${partner}`)).toBeLessThan(sim.judged(battle, side, `move 1, ${partner}`))
+    })
+    sim.settings.four = {}
+    expect(seen).toBe(true)
+    expect(JSON.stringify([sim.settings.depth, sim.settings.tries])).toBe(before)
+  }, 60_000)
+
+  it('plays the same game whether it is judged or not', () => {
+    const logs = [undefined, (battle: Battle, side: Battle['sides'][number], choice: string) => void sim.judged(battle, side, choice)].map((judge) => {
+      let log: string[] = []
+      playGame(field[0]!.members, field[1]!.members, 3, l => (log = l), undefined, judge)
+      return log.filter(l => !l.startsWith('|t:|'))
+    })
+    expect(logs[1]).toEqual(logs[0])
+  }, 60_000)
+
   it('needs a move on every member', () => {
     expect(playable(STRONG)).toBe(true)
     expect(playable([{ ...STRONG[0]!, moves: [] }])).toBe(false)

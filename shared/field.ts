@@ -20,8 +20,8 @@ export function mulberry32(seed: number) {
 /** Games against each opponent that are kept to watch: those where the bot erred least, see `watchable` in shared/reasons.ts. */
 export const WATCHED = 10
 
-/** One game to play: which opponent, with which luck, from which seat. `bring`: the user's four, leads first, when they are not left to the bot. */
-export interface Job { game: number, opponent: number, seed: number, swap: boolean, bring?: number[] }
+/** One game to play: which opponent, with which luck, from which seat. `bring`: the user's four, leads first, when they are not left to the bot. `judge`: the game is played again to count its weak plays. */
+export interface Job { game: number, opponent: number, seed: number, swap: boolean, bring?: number[], judge?: boolean }
 
 /**
  * The games of a run: the opponents in turn, so each gets as many games as the others (one more

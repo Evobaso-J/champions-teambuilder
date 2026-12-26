@@ -2,15 +2,17 @@
 import { shrunk } from '~~/shared/calibration'
 import { battleForme } from '~~/shared/dex'
 import playbook from '~~/shared/playbook.json'
-import { WATCHED, field, margin, tally } from '~~/shared/field'
-import { SURE_PAIRS, killer, watchable, weights } from '~~/shared/reasons'
-import { TOTAL } from '~~/shared/scout'
+import { field, margin, tally } from '~~/shared/field'
+import { SURE_PAIRS, killer, weights } from '~~/shared/reasons'
+import { GAMES, TOTAL } from '~~/shared/scout'
 import { showdownReplay } from '~~/shared/replay'
 import type { Replay } from '~/composables/useSimulation'
 
 const { t } = useI18n()
 const team = useTeam()
 const { state, start, reset, scout, stopScout } = useSimulation()
+/** The numbers are shown once the run is over: while it plays they jump about, and a jumping number reads as a result. */
+const done = computed(() => state.value.games > 0 && !state.value.running)
 
 const ready = computed(() => team.value.every(m => m.moves.length > 0))
 /** Every game between two top teams has one winner, so together they average exactly half. */
@@ -41,11 +43,6 @@ const rows = computed(() => field
   .filter(r => r.games > 0)
   .sort((a, b) => a.wins / a.games - b.wins / b.games))
 type Result = { games: number, wins: number, ties?: number }
-/** Games as blocks: the won ones, then the tied, then the lost. */
-function blocks(row: Result) {
-  const { won, tied, lost } = tally(row)
-  return [...Array<string>(won).fill('won'), ...Array<string>(tied).fill('tied'), ...Array<string>(lost).fill('lost')]
-}
 /** Wins as people write them: a tie is half a win, "2,5". */
 const score = (row: Result) => t('winrate.score', { wins: row.wins.toLocaleString('it'), games: row.games })
 const standing = (row: Result) => (2 * row.wins < row.games ? 'behind' : 2 * row.wins > row.games ? 'ahead' : 'level')
@@ -59,8 +56,11 @@ const TONE = {
 const watching = ref(-1)
 // A new run or a changed team empties the result: the opponent then has no row, and the list comes back.
 const opp = computed(() => rows.value.find(r => r.index === watching.value))
-/** While a run is on, more games are kept than are shown. */
-const kept = computed(() => watchable(opp.value?.replays ?? [], WATCHED))
+/** The games kept to watch, the won ones first: they are there to show how the matchup is played. */
+const kept = computed(() => {
+  const games = opp.value?.replays ?? []
+  return [...games.filter(g => g.won), ...games.filter(g => !g.won)]
+})
 /** Against the open opponent: the Pokémon its games hang on, and the foe that knocks the team out. */
 const why = computed(() => opp.value && { weights: weights([opp.value.why], [opp.value]), killer: killer(opp.value.why) })
 /** Over all opponents: the Pokémon the result hangs on, and the leads. */
@@ -248,9 +248,12 @@ watch(() => state.value.games, (games) => {
       class="space-y-1.5 rounded-lg border border-default px-3 py-2.5"
     >
       <h3 class="font-semibold">
-        {{ t('winrate.best') }}
+        {{ t('winrate.deepen') }}
       </h3>
       <template v-if="best">
+        <p class="text-sm font-medium">
+          {{ t('winrate.best') }}
+        </p>
         <ol class="list-decimal space-y-0.5 pl-5 text-sm">
           <li
             v-for="b in best"
@@ -298,22 +301,19 @@ watch(() => state.value.games, (games) => {
           :disabled="state.running"
           @click="scout(opp.index)"
         >
-          {{ t('winrate.bestSearch') }}
+          {{ t('winrate.deepen') }}
         </UButton>
         <p class="text-xs text-toned">
           {{ t('winrate.bestHint', { total: TOTAL }) }}
         </p>
       </template>
     </div>
-    <p
-      v-if="!opp.replays.length"
-      class="text-sm text-muted"
-    >
-      {{ t('winrate.noReplays') }}
-    </p>
-    <template v-else>
+    <template v-if="best && kept.length">
+      <h3 class="pt-1 font-semibold">
+        {{ t('winrate.watch') }}
+      </h3>
       <p class="text-[13px] leading-[18px] text-toned">
-        {{ t('winrate.watchHint') }}
+        {{ t('winrate.watchHint', { games: GAMES[2] }) }}
       </p>
       <ul class="divide-y divide-default rounded-lg border border-default">
         <li
@@ -369,15 +369,15 @@ watch(() => state.value.games, (games) => {
   >
     <ScreenHead
       :title="t('nav.winrate')"
-      :verdict="state.games
+      :verdict="done
         ? t('winrate.verdict', { percent, margin: error, games: state.games, target })
-        : state.running ? t('winrate.progress', { games: 0, total: state.total }) : t('winrate.verdictNone')"
-      :count="state.games ? `${percent}%` : '–'"
-      :bad="state.games > 0 && percent < target"
+        : state.running ? t('winrate.progress', { games: state.games, total: state.total }) : t('winrate.verdictNone')"
+      :count="done ? `${percent}%` : '–'"
+      :bad="done && percent < target"
     />
 
     <div
-      v-if="state.games"
+      v-if="done"
       class="space-y-2.5 rounded-lg border border-default px-3 py-3.5"
       aria-live="polite"
     >
@@ -531,7 +531,7 @@ watch(() => state.value.games, (games) => {
       </p>
     </div>
 
-    <template v-if="rows.length">
+    <template v-if="done">
       <h3 class="pt-1 font-semibold">
         {{ t('winrate.matchups') }}
       </h3>
@@ -558,30 +558,33 @@ watch(() => state.value.games, (games) => {
                   class="size-9"
                 />
               </span>
-              <span class="whitespace-nowrap text-sm tabular-nums">{{ score(row) }}</span>
+              <span class="whitespace-nowrap text-sm tabular-nums">{{ Math.round(100 * row.wins / row.games) }}%</span>
             </span>
-            <span class="flex flex-wrap gap-0.5">
+            <!-- One bar: won, tied, lost. The exact counts are in the button's name and on the opponent's screen. -->
+            <span
+              aria-hidden="true"
+              class="flex h-2.5 w-full overflow-hidden rounded-full"
+            >
               <span
-                v-for="(result, i) in blocks(row)"
-                :key="i"
-                class="size-2.5 rounded-xs"
-                :class="`game-${result}`"
+                class="game-won"
+                :style="{ width: `${100 * tally(row).won / row.games}%` }"
+              />
+              <span
+                class="bg-accented"
+                :style="{ width: `${100 * tally(row).tied / row.games}%` }"
+              />
+              <span class="game-lost flex-1" />
+            </span>
+            <span class="flex items-center gap-1 text-xs font-medium text-toned">
+              {{ t('winrate.deepen') }}
+              <UIcon
+                name="i-lucide-chevron-right"
+                class="size-3.5"
               />
             </span>
           </button>
         </li>
       </ul>
-      <p
-        aria-hidden="true"
-        class="flex gap-4 text-xs text-toned"
-      >
-        <span class="flex items-center gap-1.5"><span class="game-won size-2.5 rounded-xs" />{{ t('winrate.won') }}</span>
-        <span
-          v-if="state.opponents.some(o => o.ties)"
-          class="flex items-center gap-1.5"
-        ><span class="game-tied size-2.5 rounded-xs" />{{ t('winrate.tied') }}</span>
-        <span class="flex items-center gap-1.5"><span class="game-lost size-2.5 rounded-xs" />{{ t('winrate.lost') }}</span>
-      </p>
     </template>
 
     <div class="rounded-lg border border-warning/40 bg-warning/10 text-warning">

@@ -9,76 +9,12 @@ import { fileURLToPath } from 'node:url'
 import type { Member } from '../shared/dex'
 import { readSheet } from '../shared/sheets'
 import type { Spread } from '../shared/sheets'
-import { dex } from '../shared/showdown'
+import { COUNTS, blank, count } from '../shared/reasons'
+import type { Tally } from '../shared/reasons'
 import { playGame, playable, settings } from '../shared/sim'
 import { BO3 } from './regulation.mjs'
 import { readReplays } from './replays.mjs'
 import { parallel, serve } from './workers'
-
-const COUNTS = ['games', 'turns', 'moves', 'attacks', 'status', 'protects', 'switches', 'cant', 'blocked', 'immune', 'failed', 'protectFailed',
-  'missed', 'noTarget', 'resisted', 'superEffective', 'faints', 'faintedBeforeActing', 'switchInFainted'] as const
-type Tally = Record<typeof COUNTS[number], number>
-const blank = () => Object.fromEntries(COUNTS.map(k => [k, 0])) as Tally
-const BLOCKS = /^move: (Protect|Detect|Wide Guard|Quick Guard|Spiky Shield|King's Shield|Baneful Bunker|Silk Trap|Burning Bulwark|Obstruct)/
-
-/** Counts what happened in one game's log, a replay's or the simulator's. */
-export function count(log: string[], t: Tally) {
-  // Who has acted and who came in this turn, as "p1: Nick"; the action phase ends at the upkeep.
-  let acted = new Set<string>()
-  let cameIn = new Set<string>()
-  let acting = false
-  let moved = false
-  let stalling = false
-  const who = (ident: string) => `${ident.slice(0, 2)}${ident.slice(ident.indexOf(':'))}`
-  t.games++
-  for (let i = 0; i < log.length; i++) {
-    const parts = log[i]!.split('|')
-    const [, cmd, a = '', b = ''] = parts
-    // The simulator's own logs write some lines twice after "|split|": a private view, then the public one.
-    if (cmd === 'split') {
-      i++
-      continue
-    }
-    if (cmd === 'turn') {
-      t.turns++
-      acted = new Set()
-      cameIn = new Set()
-      acting = true
-      moved = false
-    }
-    else if (cmd === 'upkeep') acting = false
-    if (!acting) continue
-    if (cmd === 'switch' && !moved) {
-      t.switches++
-      acted.add(who(a))
-      cameIn.add(who(a))
-    }
-    else if (cmd === 'move') {
-      const move = dex.moves.get(b)
-      moved = true
-      acted.add(who(a))
-      stalling = !!move.stallingMove
-      t.moves++
-      t[stalling ? 'protects' : move.category === 'Status' ? 'status' : 'attacks']++
-      if (parts.includes('[notarget]')) t.noTarget++
-    }
-    else if (cmd === 'cant') {
-      t.cant++
-      acted.add(who(a))
-    }
-    else if (cmd === '-activate' && BLOCKS.test(b)) t.blocked++
-    else if (cmd === '-immune') t.immune++
-    else if (cmd === '-miss') t.missed++
-    else if (cmd === '-fail') t[stalling ? 'protectFailed' : 'failed']++
-    else if (cmd === '-resisted') t.resisted++
-    else if (cmd === '-supereffective') t.superEffective++
-    else if (cmd === 'faint') {
-      t.faints++
-      if (!acted.has(who(a))) t.faintedBeforeActing++
-      if (cameIn.has(who(a))) t.switchInFainted++
-    }
-  }
-}
 
 // Read by the parent and by each worker, which is started with the same flag.
 // For diagnosis: --play=none,sample plays on the model's draws without the planner (plan,policy for both sides).

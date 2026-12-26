@@ -1,5 +1,7 @@
 import { WATCHED, field, schedule } from '~~/shared/field'
 import type { Job } from '~~/shared/field'
+import { addGame, pattern, watchable } from '~~/shared/reasons'
+import type { Pattern } from '~~/shared/reasons'
 import type { Member } from '~~/shared/dex'
 import workerUrl from '../workers/sim.worker.ts?worker&url'
 
@@ -8,27 +10,30 @@ interface Simulation {
   total: number
   games: number
   wins: number
-  /** Games, wins (a tie is half a win) and ties against each team of the field, in the field's order, with every game kept to watch. */
-  opponents: { games: number, wins: number, ties?: number, replays: Replay[] }[]
+  /** Games, wins (a tie is half a win) and ties against each team of the field, in the field's order, with the games kept to watch and what the lost and the won ones have in common. */
+  opponents: { games: number, wins: number, ties?: number, replays: Replay[], why: Pattern }[]
   /** How many background threads are playing. */
   threads?: number
   /** This browser refused to start background threads, so no game was played. */
   blocked?: boolean
 }
 
-export interface Replay { game: number, won: boolean, tied?: boolean, seat: 'p1' | 'p2', log: string[] }
+/** `errors`: choices in the game that a person would not make. */
+export interface Replay { game: number, won: boolean, tied?: boolean, seat: 'p1' | 'p2', errors: number, log: string[] }
 /** Games run on this many threads at most: more starves the page on big machines and gains little. */
 const MAX_WORKERS = 8
 
-const empty = (): Simulation => ({ running: false, total: 0, games: 0, wins: 0, opponents: field.map(() => ({ games: 0, wins: 0, ties: 0, replays: [] })) })
+const empty = (): Simulation => ({ running: false, total: 0, games: 0, wins: 0, opponents: field.map(() => ({ games: 0, wins: 0, ties: 0, replays: [], why: pattern() })) })
 let run = 0
 let pool: Worker[] = []
 
-const KEY = 'simulation-v1'
+// v2: games are kept with their errors, opponents with their pattern.
+const KEY = 'simulation-v2'
 
 /** The last finished simulation, if it was played with this very team against today's field. */
 function load(team: Member[]): Simulation {
   try {
+    localStorage.removeItem('simulation-v1')
     const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null')
     if (saved?.team === JSON.stringify(team) && saved.state?.opponents?.length === field.length) {
       for (const o of saved.state.opponents) o.replays = o.replays.map(markRaw)
@@ -83,7 +88,7 @@ export function useSimulation() {
     const jobs = schedule(total)
     const played = new Set<number>()
 
-    function record(job: Job, result: number, log: string[]) {
+    function record(job: Job, result: number, log: string[], errors: number, brought: string[], falls: string[]) {
       if (mine !== run || played.has(job.game)) return
       played.add(job.game)
       const s = state.value
@@ -93,10 +98,11 @@ export function useSimulation() {
       o.games++
       o.wins += result
       if (result === 0.5) o.ties = (o.ties ?? 0) + 1
+      addGame(o.why, result, brought, falls)
       // markRaw: a log is hundreds of lines nobody edits, so it stays out of Vue's change tracking.
-      if (job.game >= WATCHED * field.length) return
-      o.replays.push(markRaw({ game: job.game, won: result === 1, tied: result === 0.5, seat: job.swap ? 'p2' : 'p1', log }))
-      o.replays.sort((a, b) => a.game - b.game)
+      o.replays.push(markRaw({ game: job.game, won: result === 1, tied: result === 0.5, seat: job.swap ? 'p2' : 'p1', errors, log }))
+      // Twice what is shown: enough lost and enough won ones stay for whichever half ends up short.
+      o.replays = watchable(o.replays, 2 * WATCHED)
     }
 
     // One thread per core, leaving one for the page.
@@ -119,8 +125,8 @@ export function useSimulation() {
           doing = again.pop() ?? jobs[next++]
           if (doing) worker.postMessage({ job: doing, team: members })
         }
-        worker.onmessage = ({ data }: MessageEvent<{ job: Job, result: number, log: string[] }>) => {
-          record(data.job, data.result, data.log)
+        worker.onmessage = ({ data }: MessageEvent<{ job: Job, result: number, log: string[], errors: number, brought: string[], falls: string[] }>) => {
+          record(data.job, data.result, data.log, data.errors, data.brought, data.falls)
           if (mine !== run || played.size === total) resolve(true)
           else feed()
         }
@@ -153,6 +159,7 @@ export function useSimulation() {
       state.value = { ...empty(), blocked: true }
       return
     }
+    for (const o of state.value.opponents) o.replays = watchable(o.replays, WATCHED)
     state.value.running = false
     save(members, state.value)
   }

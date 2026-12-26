@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { battleForme } from '~~/shared/dex'
 import playbook from '~~/shared/playbook.json'
-import { field, margin, tally } from '~~/shared/field'
+import { WATCHED, field, margin, tally } from '~~/shared/field'
+import { killer, watchable, weights } from '~~/shared/reasons'
 import { showdownReplay } from '~~/shared/replay'
 import type { Replay } from '~/composables/useSimulation'
 
@@ -49,6 +50,12 @@ const TONE = {
 const watching = ref(-1)
 // A new run or a changed team empties the result: the opponent then has no row, and the list comes back.
 const opp = computed(() => rows.value.find(r => r.index === watching.value))
+/** While a run is on, more games are kept than are shown. */
+const kept = computed(() => watchable(opp.value?.replays ?? [], WATCHED))
+/** Against the open opponent: the Pokémon its games hang on, and the foe that knocks the team out. */
+const why = computed(() => opp.value && { weights: weights([opp.value.why], [opp.value]), killer: killer(opp.value.why) })
+/** Over all opponents: the Pokémon the result hangs on. */
+const hangs = computed(() => weights(state.value.opponents.map(o => o.why), state.value.opponents))
 
 type Downloads = { save: (file: { filename: string, data: string }) => Promise<unknown> }
 type Host = { claude?: { use?: (name: string) => Promise<Downloads | null> } }
@@ -157,6 +164,28 @@ watch(() => state.value.games, (games) => {
         {{ opp.names }}
       </p>
     </div>
+    <div
+      v-if="why && (why.killer || why.weights.length)"
+      class="space-y-1 rounded-lg border border-default px-3 py-2.5"
+    >
+      <h3 class="font-semibold">
+        {{ t('winrate.why') }}
+      </h3>
+      <ul class="list-disc space-y-1 pl-4 text-sm">
+        <li
+          v-for="w in why.weights"
+          :key="w.mine"
+        >
+          {{ t(w.gap < 0 ? 'winrate.weightBad' : 'winrate.weightGood', { mine: w.mine, with: Math.round(100 * w.with.rate), without: Math.round(100 * w.without.rate), games: w.with.games, rest: w.without.games }) }}
+        </li>
+        <li v-if="why.killer">
+          {{ t('winrate.whyKiller', why.killer) }}
+        </li>
+      </ul>
+      <p class="text-xs text-toned">
+        {{ t('winrate.whyNote', { games: opp.games }) }}
+      </p>
+    </div>
     <p
       v-if="!opp.replays.length"
       class="text-sm text-muted"
@@ -169,20 +198,20 @@ watch(() => state.value.games, (games) => {
       </p>
       <ul class="divide-y divide-default rounded-lg border border-default">
         <li
-          v-for="(kept, i) in opp.replays"
-          :key="kept.game"
+          v-for="(game, i) in kept"
+          :key="game.game"
           class="flex items-center gap-2 py-1.5 pl-3 pr-1.5"
         >
           <span class="flex-1 text-sm font-semibold tabular-nums">
             {{ t('winrate.gameN', { n: i + 1 }) }}
-            <span :class="kept.tied ? 'text-toned' : kept.won ? 'text-success' : 'text-error'">· {{ t(kept.tied ? 'winrate.tied' : kept.won ? 'winrate.won' : 'winrate.lost') }}</span>
+            <span :class="game.tied ? 'text-toned' : game.won ? 'text-success' : 'text-error'">· {{ t(game.tied ? 'winrate.tied' : game.won ? 'winrate.won' : 'winrate.lost') }}</span>
           </span>
           <UButton
             v-if="canOpen"
             icon="i-lucide-external-link"
             class="min-h-11"
             :aria-label="t('winrate.openN', { n: i + 1 })"
-            @click="openReplay(kept)"
+            @click="openReplay(game)"
           >
             {{ t('winrate.open') }}
           </UButton>
@@ -192,7 +221,7 @@ watch(() => state.value.games, (games) => {
             icon="i-lucide-download"
             class="min-h-11"
             :aria-label="t('winrate.exportN', { n: i + 1 })"
-            @click="exportReplay(kept)"
+            @click="exportReplay(game)"
           >
             <template v-if="!canOpen">
               {{ t('winrate.export') }}
@@ -343,6 +372,35 @@ watch(() => state.value.games, (games) => {
       >
         {{ t('winrate.precise') }}
       </UButton>
+    </div>
+
+    <div
+      v-if="state.games && !state.running"
+      class="space-y-1 rounded-lg border border-default px-3 py-2.5"
+    >
+      <h3 class="font-semibold">
+        {{ t('winrate.hangs') }}
+      </h3>
+      <ul
+        v-if="hangs.length"
+        class="list-disc space-y-1 pl-4 text-sm"
+      >
+        <li
+          v-for="w in hangs"
+          :key="w.mine"
+        >
+          {{ t(w.gap < 0 ? 'winrate.weightBad' : 'winrate.weightGood', { mine: w.mine, with: Math.round(100 * w.with.rate), without: Math.round(100 * w.without.rate), games: w.with.games, rest: w.without.games }) }}
+        </li>
+      </ul>
+      <p
+        v-else
+        class="text-sm"
+      >
+        {{ t('winrate.hangsNone') }}
+      </p>
+      <p class="text-xs text-toned">
+        {{ t('winrate.hangsNote') }}
+      </p>
     </div>
 
     <template v-if="rows.length">

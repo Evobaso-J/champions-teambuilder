@@ -38,9 +38,16 @@ const toSet = (m: Member) => ({
  * over while it tries its options, and the calculator took almost half of a game's time.
  */
 const estimates = new Map<string, number>()
-/** Everything `damage()` reads of a Pokémon. */
+/**
+ * Everything `damage()` reads of a Pokémon. Of its HP that is whether they are full (Multiscale, Gale Wings) and
+ * whether a third or less is left (Overgrow and the like): the exact HP change almost every turn and would make
+ * nearly every estimate a new one.
+ */
 const seen = (p: Sim) => [p.canMegaEvo || '', p.species.id, p.item, p.ability, p.set.nature, Object.values(p.set.evs ?? {}).join(),
-  Object.values(p.boosts).join(), p.hp, p.maxhp, p.side.totalFainted, p.status].join('|')
+  Object.values(p.boosts).join(), p.hp === p.maxhp, 3 * p.hp <= p.maxhp, p.maxhp, p.status].join('|')
+/** The moves whose damage follows the exact HP of their user, and of their target. */
+const USER_HP = ['dragonenergy', 'eruption', 'waterspout', 'flail', 'reversal', 'finalgambit', 'painsplit']
+const TARGET_HP = ['crushgrip', 'hardpress', 'painsplit']
 // shortcut: Friend Guard is the only ability of the regulation that changes a partner's damage,
 // add Power Spot, Battery and Steely Spirit when a regulation brings their holders.
 const guarded = (p: Sim) => p.isActive && p.side.active.some(a => a && a !== p && !a.fainted && a.ability === 'friendguard')
@@ -49,7 +56,12 @@ const SCREENS = ['reflect', 'lightscreen', 'auroraveil']
 /** Average damage of `move` as a fraction of the defender's full HP, from the current battle state. */
 export function damage(battle: Battle, attacker: Sim, defender: Sim, move: string): number {
   const screens = SCREENS.map(screen => Number(!!defender.side.sideConditions[screen])).join('')
-  const key = `${seen(attacker)}>${seen(defender)}|${guarded(defender)}|${screens}>${move}|${battle.field.weather}|${battle.field.terrain}`
+  const id = toID(move)
+  const hp = `${USER_HP.includes(id) ? attacker.hp : ''}/${TARGET_HP.includes(id) ? defender.hp : ''}`
+  // The allies that have fainted count for Supreme Overlord and Last Respects alone.
+  // shortcut: the ability is the one it has now, not its Mega's, read that one if a Mega ever gets Supreme Overlord.
+  const fainted = attacker.ability === 'supremeoverlord' || id === 'lastrespects' ? attacker.side.totalFainted : ''
+  const key = `${seen(attacker)}>${seen(defender)}|${guarded(defender)}|${screens}>${move}|${hp}|${fainted}|${battle.field.weather}|${battle.field.terrain}`
   let estimate = estimates.get(key)
   if (estimate === undefined) {
     // A long run of games would otherwise keep every state it ever met.

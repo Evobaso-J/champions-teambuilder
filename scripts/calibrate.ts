@@ -79,7 +79,7 @@ function heldOut(of: Terms): Row[] {
     const w = weights(matches.filter(m => m.tournament !== out), of, m => tableWithout(out, m.tournament))
     const table = tableWithout(out)
     // `calibrated` is its own terms again: a term left out has no weight.
-    return matches.filter(m => m.tournament === out).map(m => ({ id: m.id, real: m.real, prediction: calibrated(m.prediction, m.a, m.b, { games, ...w, table }) }))
+    return matches.filter(m => m.tournament === out).map(m => ({ id: m.id, real: m.real, prediction: calibrated(m.prediction, m.a, m.b, { games, alone: 0, ...w, table }) }))
   })
 }
 
@@ -136,7 +136,8 @@ if (save) {
   const round = (x: number) => Math.round(x * 1000) / 1000
   // As out of sample as the weights can be: each match's table had not seen its tournament.
   const w = weights(matches, terms['simulation and species']!, m => tableWithout(m.tournament))
-  const model: Calibration = { games, sim: round(w.sim), species: round(w.species), table: Object.fromEntries(Object.entries(table).map(([s, v]) => [s, round(v)])) }
+  const alone = weights(matches, terms['simulation, shrunk']!, () => table).sim
+  const model: Calibration = { games, sim: round(w.sim), species: round(w.species), alone: round(alone), table: Object.fromEntries(Object.entries(table).map(([s, v]) => [s, round(v)])) }
   writeFileSync(new URL('../shared/calibration.json', import.meta.url), JSON.stringify(model) + '\n')
-  console.log(`wrote shared/calibration.json: simulation ${model.sim}, species ${model.species}, ${Object.keys(table).length} species`)
+  console.log(`wrote shared/calibration.json: simulation ${model.sim} (alone ${model.alone}), species ${model.species}, ${Object.keys(table).length} species`)
 }

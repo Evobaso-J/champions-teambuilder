@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { calibrated, calibration, speciesScore } from './calibration'
+import { calibrated, shrunk, calibration, speciesScore } from './calibration'
 import type { Calibration } from './calibration'
 
-const model: Calibration = { games: 100, sim: 2, species: 1, table: { Strong: 0.05, Weak: -0.05 } }
+const model: Calibration = { games: 100, sim: 2, species: 1, alone: 2.5, table: { Strong: 0.05, Weak: -0.05 } }
 
 describe('calibrated', () => {
   it('leaves an even matchup of like teams at 50% and pulls a simulated edge towards it', () => {
@@ -33,5 +33,14 @@ describe('shared/calibration.json', () => {
     expect(calibration.sim).toBeGreaterThan(0)
     expect(calibration.sim).toBeLessThan(4)
     expect(calibration.species).toBeGreaterThanOrEqual(0)
+  })
+
+  it('pulls the simulated rate alone towards 50%, the same from both seats', () => {
+    expect(shrunk(0.5, model)).toBe(0.5)
+    expect(shrunk(0.7, model)).toBeGreaterThan(0.5)
+    expect(shrunk(0.7, model)).toBeLessThan(0.7)
+    expect(shrunk(0.7, model) + shrunk(0.3, model)).toBeCloseTo(1)
+    // The fitted one: the bot overstates, it does not understate.
+    expect(shrunk(0.7)).toBeLessThan(0.7)
   })
 })

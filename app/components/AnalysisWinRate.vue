@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { calibrated } from '~~/shared/calibration'
+import { shrunk } from '~~/shared/calibration'
 import { battleForme } from '~~/shared/dex'
 import playbook from '~~/shared/playbook.json'
 import { WATCHED, field, margin, tally } from '~~/shared/field'
@@ -28,15 +28,12 @@ const high = computed(() => Math.min(100, percent.value + error.value))
 const reading = computed(() =>
   `${percent.value >= target ? 'above' : 'below'}${low.value < target && high.value >= target ? 'Unsure' : 'Sure'}`)
 const caveat = ref(false)
-/**
- * What a simulated rate is worth in real matches, in points: the bot overstates its edge. The species table is
- * left out: at the site's games it adds nothing that holds, and it would move every opponent by a fixed amount.
- */
-const real = (rate: number) => Math.round(100 * calibrated(rate, [], []))
+/** What a simulated rate is worth in real matches, in points: the bot overstates its edge. */
+const real = (rate: number) => Math.round(100 * shrunk(rate))
 /** Over all opponents: the mean of what each one's rate is worth, since the fit is per matchup. */
 const realAll = computed(() => {
   const played = state.value.opponents.filter(o => o.games)
-  return Math.round(played.reduce((sum, o) => sum + calibrated(o.wins / o.games, [], []), 0) / (played.length || 1) * 100)
+  return Math.round(played.reduce((sum, o) => sum + shrunk(o.wins / o.games), 0) / (played.length || 1) * 100)
 })
 
 const rows = computed(() => field

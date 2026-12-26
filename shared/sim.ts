@@ -149,6 +149,8 @@ export const settings = {
   depth: { p1: 2, p2: 2 } as Record<'p1' | 'p2', number>,
   tries: 3,
   bring: { p1: 'model', p2: 'model' } as Record<'p1' | 'p2', 'model' | 'habits'>,
+  /** A side's four as positions in its team, the two leads first: it plays that arrangement instead of drawing one. */
+  four: {} as Partial<Record<'p1' | 'p2', number[]>>,
   /** What each term of `standing()` is worth, in HP bars. */
   weights: weightsJson as Weights,
   /** Other weights for one side only, to duel two judges. */
@@ -198,6 +200,8 @@ function drawArrangement(battle: Battle, side: Side): string {
 
 /** The team preview choice: the two leads first, then the two behind them. */
 export function pickTeam(battle: Battle, side: Side): string {
+  const forced = settings.four[side.id as 'p1' | 'p2']
+  if (forced) return `team ${forced.map(i => i + 1).join('')}`
   if (settings.bring[side.id as 'p1' | 'p2'] === 'model' && side.pokemon.length === 6) return drawArrangement(battle, side)
   const scores = side.pokemon.map(p => matchup(battle, p, side.foe.pokemon))
   const low = Math.min(...scores)

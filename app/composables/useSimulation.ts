@@ -2,6 +2,8 @@ import { WATCHED, field, schedule } from '~~/shared/field'
 import type { Job } from '~~/shared/field'
 import { addGame, pattern, watchable } from '~~/shared/reasons'
 import type { Pattern } from '~~/shared/reasons'
+import { GAMES, TOTAL, candidates, round, top } from '~~/shared/scout'
+import type { Tried } from '~~/shared/scout'
 import type { Member } from '~~/shared/dex'
 import workerUrl from '../workers/sim.worker.ts?worker&url'
 
@@ -10,8 +12,10 @@ interface Simulation {
   total: number
   games: number
   wins: number
-  /** Games, wins (a tie is half a win) and ties against each team of the field, in the field's order, with the games kept to watch and what the lost and the won ones have in common. */
-  opponents: { games: number, wins: number, ties?: number, replays: Replay[], why: Pattern }[]
+  /** Games, wins (a tie is half a win) and ties against each team of the field, in the field's order, with the games kept to watch and what the lost and the won ones have in common. `best`: the arrangements a search found to win most, see shared/scout.ts. */
+  opponents: { games: number, wins: number, ties?: number, replays: Replay[], why: Pattern, best?: Tried[] }[]
+  /** A search for the best four against one opponent is on: how far it is. */
+  scouting?: { opponent: number, games: number, total: number }
   /** How many background threads are playing. */
   threads?: number
   /** This browser refused to start background threads, so no game was played. */
@@ -27,17 +31,17 @@ const empty = (): Simulation => ({ running: false, total: 0, games: 0, wins: 0, 
 let run = 0
 let pool: Worker[] = []
 
-// v2: games are kept with their errors, opponents with their pattern.
-const KEY = 'simulation-v2'
+// v3: games are kept with their errors, opponents with their pattern and its leads.
+const KEY = 'simulation-v3'
 
 /** The last finished simulation, if it was played with this very team against today's field. */
 function load(team: Member[]): Simulation {
   try {
-    localStorage.removeItem('simulation-v1')
+    for (const old of ['simulation-v1', 'simulation-v2']) localStorage.removeItem(old)
     const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null')
     if (saved?.team === JSON.stringify(team) && saved.state?.opponents?.length === field.length) {
       for (const o of saved.state.opponents) o.replays = o.replays.map(markRaw)
-      return { ...saved.state, running: false }
+      return { ...saved.state, running: false, scouting: undefined }
     }
   }
   catch { /* nothing usable saved: start empty */ }
@@ -59,15 +63,18 @@ function save(team: Member[], state: Simulation) {
   }
 }
 
+/** What a thread sends back for one game. */
+interface Played { job: Job, result: number, log: string[], errors: number, brought: string[], foeLead: string[], falls: string[] }
+
+function stop() {
+  for (const worker of pool) worker.terminate()
+  pool = []
+}
+
 /** Simulated games of the current team against the field, played in this browser. */
 export function useSimulation() {
   const team = useTeam()
   const state = useState<Simulation>('simulation', () => load(team.value))
-
-  function stop() {
-    for (const worker of pool) worker.terminate()
-    pool = []
-  }
 
   function reset() {
     run++
@@ -79,38 +86,17 @@ export function useSimulation() {
     catch { /* see save */ }
   }
 
-  async function start(total: number) {
-    const mine = ++run
-    stop()
-    state.value = { ...empty(), running: true, total }
-    const members: Member[] = JSON.parse(JSON.stringify(team.value))
-    // The whole schedule is drawn up front, so the result does not depend on the order the threads finish in.
-    const jobs = schedule(total)
+  /**
+   * Plays `jobs` on background threads and hands each game to `record` once, while `mine` is still the latest run.
+   * False when this browser starts no thread. Games never run on the page's own thread: one game would freeze it for seconds.
+   */
+  async function play(jobs: Job[], members: Member[], mine: number, record: (played: Played) => void) {
     const played = new Set<number>()
-
-    function record(job: Job, result: number, log: string[], errors: number, brought: string[], falls: string[]) {
-      if (mine !== run || played.has(job.game)) return
-      played.add(job.game)
-      const s = state.value
-      const o = s.opponents[job.opponent]!
-      s.games++
-      s.wins += result
-      o.games++
-      o.wins += result
-      if (result === 0.5) o.ties = (o.ties ?? 0) + 1
-      addGame(o.why, result, brought, falls)
-      // markRaw: a log is hundreds of lines nobody edits, so it stays out of Vue's change tracking.
-      o.replays.push(markRaw({ game: job.game, won: result === 1, tied: result === 0.5, seat: job.swap ? 'p2' : 'p1', errors, log }))
-      // Twice what is shown: enough lost and enough won ones stay for whichever half ends up short.
-      o.replays = watchable(o.replays, 2 * WATCHED)
-    }
-
     // One thread per core, leaving one for the page.
-    const size = Math.max(1, Math.min(MAX_WORKERS, (navigator.hardwareConcurrency || 2) - 1, total))
+    const size = Math.max(1, Math.min(MAX_WORKERS, (navigator.hardwareConcurrency || 2) - 1, jobs.length))
     let next = 0
     const again: Job[] = []
 
-    /** Plays what is left on threads started from `source`. Games never run on the page's own thread: one game would freeze it for seconds. */
     const playOn = (source: string) => new Promise<boolean>((resolve) => {
       try {
         pool = Array.from({ length: size }, () => new Worker(source, { type: 'module' }))
@@ -125,9 +111,12 @@ export function useSimulation() {
           doing = again.pop() ?? jobs[next++]
           if (doing) worker.postMessage({ job: doing, team: members })
         }
-        worker.onmessage = ({ data }: MessageEvent<{ job: Job, result: number, log: string[], errors: number, brought: string[], falls: string[] }>) => {
-          record(data.job, data.result, data.log, data.errors, data.brought, data.falls)
-          if (mine !== run || played.size === total) resolve(true)
+        worker.onmessage = ({ data }: MessageEvent<Played>) => {
+          if (mine === run && !played.has(data.job.game)) {
+            played.add(data.job.game)
+            record(data)
+          }
+          if (mine !== run || played.size === jobs.length) resolve(true)
           else feed()
         }
         // A thread that cannot load or crashes hands its game to the others.
@@ -154,6 +143,29 @@ export function useSimulation() {
       catch { /* the file cannot be read either */ }
     }
     stop()
+    return done
+  }
+
+  async function start(total: number) {
+    const mine = ++run
+    stop()
+    state.value = { ...empty(), running: true, total }
+    const members: Member[] = JSON.parse(JSON.stringify(team.value))
+    // The whole schedule is drawn up front, so the result does not depend on the order the threads finish in.
+    const done = await play(schedule(total), members, mine, ({ job, result, log, errors, brought, foeLead, falls }) => {
+      const s = state.value
+      const o = s.opponents[job.opponent]!
+      s.games++
+      s.wins += result
+      o.games++
+      o.wins += result
+      if (result === 0.5) o.ties = (o.ties ?? 0) + 1
+      addGame(o.why, result, brought, foeLead, falls)
+      // markRaw: a log is hundreds of lines nobody edits, so it stays out of Vue's change tracking.
+      o.replays.push(markRaw({ game: job.game, won: result === 1, tied: result === 0.5, seat: job.swap ? 'p2' : 'p1', errors, log }))
+      // Twice what is shown: enough lost and enough won ones stay for whichever half ends up short.
+      o.replays = watchable(o.replays, 2 * WATCHED)
+    })
     if (mine !== run) return
     if (!done) {
       state.value = { ...empty(), blocked: true }
@@ -164,5 +176,44 @@ export function useSimulation() {
     save(members, state.value)
   }
 
-  return { state, start, reset }
+  /** Searches the four to bring against one opponent, round by round, and keeps the best arrangements with it. */
+  async function scout(opponent: number) {
+    const mine = ++run
+    stop()
+    const members: Member[] = JSON.parse(JSON.stringify(team.value))
+    state.value.scouting = { opponent, games: 0, total: TOTAL }
+    let found: Tried[] = []
+    let from = 0
+    for (let n = 0; n < GAMES.length; n++) {
+      // Every round counts afresh, so the last one's rates owe nothing to the luck that picked its candidates.
+      found = candidates(n, found).map(c => ({ ...c, games: 0, wins: 0 }))
+      const first = from
+      const jobs = round(n, opponent, found, first)
+      from += jobs.length
+      const done = await play(jobs, members, mine, ({ job, result }) => {
+        const tried = found[Math.floor((job.game - first) / GAMES[n]!)]!
+        tried.games++
+        tried.wins += result
+        state.value.scouting!.games++
+      })
+      if (mine !== run) return
+      if (!done) {
+        state.value.scouting = undefined
+        state.value.blocked = true
+        return
+      }
+    }
+    state.value.opponents[opponent]!.best = top(found)
+    state.value.scouting = undefined
+    save(members, state.value)
+  }
+
+  /** Stops a search and keeps the simulation it belongs to. */
+  function stopScout() {
+    run++
+    stop()
+    state.value.scouting = undefined
+  }
+
+  return { state, start, reset, scout, stopScout }
 }

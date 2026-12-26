@@ -1,7 +1,7 @@
 // Plays simulated games off the main thread, one per message. The page runs several of these at once.
 import { field } from '~~/shared/field'
 import { errors, falls } from '~~/shared/reasons'
-import { playGame } from '~~/shared/sim'
+import { playGame, settings } from '~~/shared/sim'
 import type { Member } from '~~/shared/dex'
 import type { Job } from '~~/shared/field'
 import type { Battle } from '@pkmn/sim'
@@ -11,12 +11,18 @@ addEventListener('message', (event: MessageEvent<{ job: Job, team: Member[] }>) 
   let log: string[] = []
   const keep = (lines: string[]) => (log = lines)
   const seat = job.swap ? 'p2' : 'p1'
-  // The four the user's side brought, read off the battle once it has started.
+  // The four the user's side brought and the foe's two leads, read off the battle once it has started.
   let brought: string[] | undefined
-  const see = (battle: Battle) => (brought ??= battle[seat].pokemon.map(p => p.set.species!))
+  let foeLead: string[] = []
+  const see = (battle: Battle) => {
+    if (brought) return
+    brought = battle[seat].pokemon.map(p => p.set.species!)
+    foeLead = battle[seat].foe.pokemon.slice(0, 2).map(p => p.set.species!)
+  }
+  settings.four = job.bring ? { [seat]: job.bring } : {}
   const foe = field[job.opponent]!.members
   // Seats alternate so the team does not always play from the same side.
   const result = job.swap ? 1 - playGame(foe, team, job.seed, keep, see) : playGame(team, foe, job.seed, keep, see)
   // Every log goes back: the page keeps the few worth watching and drops the rest.
-  ;(self as unknown as Worker).postMessage({ job, result, log, errors: errors(log), brought: brought ?? [], falls: falls(log, seat) })
+  ;(self as unknown as Worker).postMessage({ job, result, log, errors: errors(log), brought: brought ?? [], foeLead, falls: falls(log, seat) })
 })

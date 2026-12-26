@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { field } from './field'
-import { addGame, errors, falls, killer, pattern, watchable, weights } from './reasons'
+import { SURE_PAIRS, addGame, errors, falls, killer, pattern, watchable, weights } from './reasons'
 import { playGame } from './sim'
 
 describe('falls', () => {
@@ -32,8 +32,8 @@ describe('weights', () => {
   /** `games` games with `mine` brought and as many without, at these win rates. */
   function played(mine: string, games: number, withRate: number, withoutRate: number) {
     const p = pattern()
-    for (let i = 0; i < games; i++) addGame(p, Number(i < withRate * games), [mine, 'Gengar'], [])
-    for (let i = 0; i < games; i++) addGame(p, Number(i < withoutRate * games), ['Gengar'], [])
+    for (let i = 0; i < games; i++) addGame(p, Number(i < withRate * games), [mine, 'Gengar'], [], [])
+    for (let i = 0; i < games; i++) addGame(p, Number(i < withoutRate * games), ['Gengar'], [], [])
     return { p, total: { games: 2 * games, wins: (withRate + withoutRate) * games } }
   }
 
@@ -54,20 +54,39 @@ describe('weights', () => {
     // Raichu changes nothing against either opponent, but comes mostly against the one the team loses to.
     const hard = pattern()
     const easy = pattern()
-    for (let i = 0; i < 400; i++) addGame(hard, Number(i % 5 === 0), i < 360 ? ['Raichu'] : [], [])
-    for (let i = 0; i < 400; i++) addGame(easy, Number(i % 5 !== 0), i < 40 ? ['Raichu'] : [], [])
+    for (let i = 0; i < 400; i++) addGame(hard, Number(i % 5 === 0), i < 360 ? ['Raichu'] : [], [], [])
+    for (let i = 0; i < 400; i++) addGame(easy, Number(i % 5 !== 0), i < 40 ? ['Raichu'] : [], [], [])
     expect(weights([hard, easy], [{ games: 400, wins: 80 }, { games: 400, wins: 320 }])).toEqual([])
+  })
+})
+
+describe('leads', () => {
+  it('counts the pair the user led with and the pair the foe led with, whichever slot each took', () => {
+    const p = pattern()
+    addGame(p, 1, ['Raichu', 'Gengar', 'Heatran', 'Sneasler'], ['Urshifu', 'Rillaboom'], [])
+    addGame(p, 0, ['Gengar', 'Raichu', 'Sneasler', 'Heatran'], ['Rillaboom', 'Urshifu'], [])
+    expect(p.leads).toEqual({ 'Gengar + Raichu': { games: 2, wins: 1 } })
+    expect(p.foeLeads).toEqual({ 'Rillaboom + Urshifu': { games: 2, wins: 1 } })
+  })
+
+  it('names a lead the team clearly wins more with', () => {
+    const p = pattern()
+    for (let i = 0; i < 300; i++) addGame(p, Number(i % 4 !== 0), ['Raichu', 'Gengar'], [], [])
+    for (let i = 0; i < 300; i++) addGame(p, Number(i % 4 === 0), ['Heatran', 'Gengar'], [], [])
+    const found = weights([p], [{ games: 600, wins: 300 }], x => x.leads, SURE_PAIRS)
+    expect(found.map(w => w.mine)).toEqual(['Gengar + Heatran', 'Gengar + Raichu'])
+    expect(found[1]!.gap).toBeCloseTo(0.5)
   })
 })
 
 describe('killer', () => {
   it('names the foe with a third of the knock-outs in lost games, on enough of them', () => {
     const p = pattern()
-    for (let i = 0; i < 5; i++) addGame(p, 0, [], ['Urshifu', 'Urshifu', 'Heatran', ''])
-    addGame(p, 1, [], ['Heatran'])
+    for (let i = 0; i < 5; i++) addGame(p, 0, [], [], ['Urshifu', 'Urshifu', 'Heatran', ''])
+    addGame(p, 1, [], [], ['Heatran'])
     expect(killer(p)).toEqual({ foe: 'Urshifu', kos: 10, falls: 20 })
     const few = pattern()
-    addGame(few, 0, [], ['Urshifu'])
+    addGame(few, 0, [], [], ['Urshifu'])
     expect(killer(few)).toBeUndefined()
   })
 })

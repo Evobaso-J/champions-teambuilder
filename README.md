@@ -12,6 +12,8 @@ pnpm dev        # dev server
 pnpm test run   # tests
 pnpm meta       # refresh shared/meta.json and shared/teams.json from Pikalytics
 pnpm replays    # cache public Showdown replays in .replays/ (--bo3: best-of-three only)
+pnpm replays:unpack  # or start from the 22,000 replays and 10 tournaments kept in data/replays.tar.gz (players' names replaced by numbers)
+pnpm replays:pack    # rebuild that archive from a full .replays/
 pnpm playbook   # refresh shared/playbook.json: players' habits from those replays
 pnpm spreads    # nature and stat points from Pikalytics for species outside the meta, for validate
 pnpm validate   # how well simulated win rates predict real results (--compare=a.json,b.json: two runs)

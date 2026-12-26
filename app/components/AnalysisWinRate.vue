@@ -2,13 +2,14 @@
 import { battleForme } from '~~/shared/dex'
 import playbook from '~~/shared/playbook.json'
 import { WATCHED, field, margin, tally } from '~~/shared/field'
-import { killer, watchable, weights } from '~~/shared/reasons'
+import { SURE_PAIRS, killer, watchable, weights } from '~~/shared/reasons'
+import { TOTAL } from '~~/shared/scout'
 import { showdownReplay } from '~~/shared/replay'
 import type { Replay } from '~/composables/useSimulation'
 
 const { t } = useI18n()
 const team = useTeam()
-const { state, start, reset } = useSimulation()
+const { state, start, reset, scout, stopScout } = useSimulation()
 
 const ready = computed(() => team.value.every(m => m.moves.length > 0))
 /** Every game between two top teams has one winner, so together they average exactly half. */
@@ -54,8 +55,24 @@ const opp = computed(() => rows.value.find(r => r.index === watching.value))
 const kept = computed(() => watchable(opp.value?.replays ?? [], WATCHED))
 /** Against the open opponent: the Pokémon its games hang on, and the foe that knocks the team out. */
 const why = computed(() => opp.value && { weights: weights([opp.value.why], [opp.value]), killer: killer(opp.value.why) })
-/** Over all opponents: the Pokémon the result hangs on. */
+/** Over all opponents: the Pokémon the result hangs on, and the leads. */
 const hangs = computed(() => weights(state.value.opponents.map(o => o.why), state.value.opponents))
+const hangLeads = computed(() => weights(state.value.opponents.map(o => o.why), state.value.opponents, p => p.leads, SURE_PAIRS))
+
+/** A lead seen in fewer games than this says too little to be listed. */
+const MIN_LEAD = 8
+/** The three leads seen most, not the three worst: picking the worst of many would show luck. */
+const frequent = (seen: Record<string, { games: number, wins: number }>) => Object.entries(seen)
+  .filter(([, c]) => c.games >= MIN_LEAD)
+  .sort((a, b) => b[1].games - a[1].games)
+  .slice(0, 3)
+  .map(([names, c]) => ({ names, games: c.games, percent: Math.round(100 * c.wins / c.games), margin: Math.round(margin(c.wins / c.games, c.games)) }))
+const leads = computed(() => opp.value && { foe: frequent(opp.value.why.foeLeads), mine: frequent(opp.value.why.leads) })
+/** The arrangements the search found for the open opponent, by name. */
+const best = computed(() => opp.value?.best?.map((b) => {
+  const names = (four: number[]) => four.map(i => team.value[i]?.species).join(' + ')
+  return { lead: names(b.lead), back: names(b.back), games: b.games, percent: Math.round(100 * b.wins / b.games), margin: Math.round(margin(b.wins / b.games, b.games)) }
+}))
 
 type Downloads = { save: (file: { filename: string, data: string }) => Promise<unknown> }
 type Host = { claude?: { use?: (name: string) => Promise<Downloads | null> } }
@@ -185,6 +202,97 @@ watch(() => state.value.games, (games) => {
       <p class="text-xs text-toned">
         {{ t('winrate.whyNote', { games: opp.games }) }}
       </p>
+    </div>
+    <div
+      v-if="leads && (leads.foe.length || leads.mine.length)"
+      class="space-y-1 rounded-lg border border-default px-3 py-2.5"
+    >
+      <h3 class="font-semibold">
+        {{ t('winrate.leads') }}
+      </h3>
+      <template
+        v-for="side in (['foe', 'mine'] as const)"
+        :key="side"
+      >
+        <template v-if="leads[side].length">
+          <p class="text-sm font-medium">
+            {{ t(`winrate.leads_${side}`) }}
+          </p>
+          <ul class="list-disc space-y-0.5 pl-4 text-sm">
+            <li
+              v-for="l in leads[side]"
+              :key="l.names"
+            >
+              {{ t('winrate.leadRow', l) }}
+            </li>
+          </ul>
+        </template>
+      </template>
+      <p class="text-xs text-toned">
+        {{ t('winrate.leadsNote', { min: MIN_LEAD }) }}
+      </p>
+    </div>
+    <div
+      v-if="team.length === 6"
+      class="space-y-1.5 rounded-lg border border-default px-3 py-2.5"
+    >
+      <h3 class="font-semibold">
+        {{ t('winrate.best') }}
+      </h3>
+      <template v-if="best">
+        <ol class="list-decimal space-y-0.5 pl-5 text-sm">
+          <li
+            v-for="b in best"
+            :key="b.lead + b.back"
+          >
+            {{ t('winrate.bestRow', b) }}
+          </li>
+        </ol>
+        <p class="text-xs text-toned">
+          {{ t('winrate.bestBase', { percent: Math.round(100 * opp.wins / opp.games) }) }}
+        </p>
+      </template>
+      <div
+        v-if="state.scouting"
+        class="space-y-2"
+      >
+        <div class="flex items-center gap-2.5">
+          <p
+            role="status"
+            class="flex-1 text-[13px] leading-[18px]"
+          >
+            {{ t('winrate.running', { games: state.scouting.games, total: state.scouting.total }) }}
+          </p>
+          <UButton
+            color="neutral"
+            variant="subtle"
+            icon="i-lucide-square"
+            class="min-h-11"
+            @click="stopScout"
+          >
+            {{ t('winrate.stop') }}
+          </UButton>
+        </div>
+        <UProgress
+          :model-value="state.scouting.games"
+          :max="state.scouting.total"
+          :aria-label="t('winrate.progress', { games: state.scouting.games, total: state.scouting.total })"
+        />
+      </div>
+      <!-- The search is the same games every time: once found, there is nothing to run again. -->
+      <template v-else-if="!best">
+        <UButton
+          icon="i-lucide-search"
+          class="min-h-11"
+          :disabled="state.running"
+          @click="scout(opp.index)"
+        >
+          {{ t('winrate.bestSearch') }}
+        </UButton>
+        <p class="text-xs text-toned">
+          {{ t('winrate.bestHint', { total: TOTAL }) }}
+        </p>
+      </template>
     </div>
     <p
       v-if="!opp.replays.length"
@@ -382,7 +490,7 @@ watch(() => state.value.games, (games) => {
         {{ t('winrate.hangs') }}
       </h3>
       <ul
-        v-if="hangs.length"
+        v-if="hangs.length || hangLeads.length"
         class="list-disc space-y-1 pl-4 text-sm"
       >
         <li
@@ -390,6 +498,12 @@ watch(() => state.value.games, (games) => {
           :key="w.mine"
         >
           {{ t(w.gap < 0 ? 'winrate.weightBad' : 'winrate.weightGood', { mine: w.mine, with: Math.round(100 * w.with.rate), without: Math.round(100 * w.without.rate), games: w.with.games, rest: w.without.games }) }}
+        </li>
+        <li
+          v-for="w in hangLeads"
+          :key="w.mine"
+        >
+          {{ t('winrate.weightLead', { mine: w.mine, with: Math.round(100 * w.with.rate), without: Math.round(100 * w.without.rate), games: w.with.games, rest: w.without.games }) }}
         </li>
       </ul>
       <p

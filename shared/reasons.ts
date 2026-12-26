@@ -93,24 +93,34 @@ export function falls(log: string[], seat: 'p1' | 'p2'): string[] {
   return out
 }
 
+type Count = { games: number, wins: number }
+/** Two leads as one name, whichever slot each took. */
+export const pair = (lead: string[]) => [...lead].sort().join(' + ')
+
 /** What the games against one opponent have in common, summed game by game. */
 export interface Pattern {
   /** Games and wins (a tie is half a win) with each of the user's Pokémon among the four brought. */
-  brought: Record<string, { games: number, wins: number }>
+  brought: Record<string, Count>
+  /** The same with each pair the user led with, and against each pair the foe led with, as `pair()` names them. */
+  leads: Record<string, Count>
+  foeLeads: Record<string, Count>
   /** In the lost games: the user's Pokémon knocked out, and how many of them each of the foe's took. */
   lost: number
   falls: number
   by: Record<string, number>
 }
-export const pattern = (): Pattern => ({ brought: {}, lost: 0, falls: 0, by: {} })
+export const pattern = (): Pattern => ({ brought: {}, leads: {}, foeLeads: {}, lost: 0, falls: 0, by: {} })
 
-/** Adds one game to the pattern: its result, the four the user's side brought, and `falls()` of its log. */
-export function addGame(p: Pattern, result: number, brought: string[], fallen: string[]) {
-  for (const mine of brought) {
-    const b = (p.brought[mine] ??= { games: 0, wins: 0 })
-    b.games++
-    b.wins += result
+/** Adds one game to the pattern: its result, the four the user's side brought (leads first), the foe's two leads, and `falls()` of its log. */
+export function addGame(p: Pattern, result: number, brought: string[], foeLead: string[], fallen: string[]) {
+  const add = (to: Record<string, Count>, name: string) => {
+    const t = (to[name] ??= { games: 0, wins: 0 })
+    t.games++
+    t.wins += result
   }
+  for (const mine of brought) add(p.brought, mine)
+  if (brought.length > 1) add(p.leads, pair(brought.slice(0, 2)))
+  if (foeLead.length > 1) add(p.foeLeads, pair(foeLead))
   if (result) return
   p.lost++
   p.falls += fallen.length
@@ -119,21 +129,24 @@ export function addGame(p: Pattern, result: number, brought: string[], fallen: s
 
 /** Six Pokémon are tried at once, so a gap counts from this many standard errors: one in twenty for all six together. */
 const SURE = 2.64
+/** The same for the fifteen pairs that can lead. */
+export const SURE_PAIRS = 2.94
 
 /**
  * The Pokémon the result hangs on: those the team wins clearly more or less with when they are brought
  * than when they stay behind, the heaviest loss first. `played` are the games and wins behind each pattern.
  * The gap is taken opponent by opponent and then averaged, because who is brought depends on the opponent.
+ * `of` reads another count off a pattern, the leads for one, and `sure` is how many standard errors it takes.
  */
-export function weights(patterns: Pattern[], played: { games: number, wins: number }[]) {
-  const names = [...new Set(patterns.flatMap(p => Object.keys(p.brought)))]
+export function weights(patterns: Pattern[], played: Count[], of = (p: Pattern) => p.brought, sure = SURE) {
+  const names = [...new Set(patterns.flatMap(p => Object.keys(of(p))))]
   return names.flatMap((mine) => {
     const inn = { games: 0, wins: 0 }
     const out = { games: 0, wins: 0 }
     let gap = 0
     let weight = 0
     for (const [i, p] of patterns.entries()) {
-      const a = p.brought[mine] ?? { games: 0, wins: 0 }
+      const a = of(p)[mine] ?? { games: 0, wins: 0 }
       const b = { games: played[i]!.games - a.games, wins: played[i]!.wins - a.wins }
       inn.games += a.games
       inn.wins += a.wins
@@ -145,7 +158,7 @@ export function weights(patterns: Pattern[], played: { games: number, wins: numb
       weight += w
     }
     // A rate over n games has at most 0.25 / n of variance, which leaves the weighted gap 0.5 / √weight of standard error.
-    if (!weight || Math.abs(gap / weight) < SURE * 0.5 / Math.sqrt(weight)) return []
+    if (!weight || Math.abs(gap / weight) < sure * 0.5 / Math.sqrt(weight)) return []
     return [{ mine, gap: gap / weight, with: { games: inn.games, rate: inn.wins / inn.games }, without: { games: out.games, rate: out.wins / out.games } }]
   }).sort((a, b) => a.gap - b.gap)
 }

@@ -19,3 +19,6 @@ export const shortRole = (label: string) => label.split(' (')[0]!
 const grouped = new Intl.NumberFormat('it', { useGrouping: 'always' })
 /** A count of games as the buttons write it, "1.000": Italian leaves four digits ungrouped by default. */
 export const gamesText = (n: number) => grouped.format(n)
+
+/** A gap between two win rates in whole points, with its sign: "−10". */
+export const pointsText = (gap: number) => `${gap > 0 ? '+' : '−'}${Math.abs(Math.round(100 * gap))}`

@@ -10,25 +10,8 @@ import type { Replay } from '~/composables/useSimulation'
 
 const { t } = useI18n()
 const team = useTeam()
-const { state, start, reset, scout, stopScout } = useSimulation()
-/** The numbers are shown once the run is over: while it plays they jump about, and a jumping number reads as a result. */
-const done = computed(() => state.value.games > 0 && !state.value.running)
-
-const ready = computed(() => team.value.every(m => m.moves.length > 0))
-/** Every game between two top teams has one winner, so together they average exactly half. */
-const average = 50
-/** A good team is within this many points of the common teams' average. */
-const TOLERANCE = 3
-const target = average - TOLERANCE
-
-const rate = computed(() => (state.value.games ? state.value.wins / state.value.games : 0))
-const percent = computed(() => Math.round(100 * rate.value))
-const error = computed(() => Math.round(margin(rate.value, state.value.games)))
-const low = computed(() => Math.max(0, percent.value - error.value))
-const high = computed(() => Math.min(100, percent.value + error.value))
-/** Above or below the target, and whether the interval leaves that open. */
-const reading = computed(() =>
-  `${percent.value >= target ? 'above' : 'below'}${low.value < target && high.value >= target ? 'Unsure' : 'Sure'}`)
+const { state, scout, stopScout } = useSimulation()
+const { average, target, done, ready, need, waiting, progress, percent, error, low, high, reading } = useWinRate()
 /** What a simulated rate is worth in real matches, in points: the bot overstates its edge. */
 const real = (rate: number) => Math.round(100 * shrunk(rate))
 /** Over all opponents: the mean of what each one's rate is worth, since the fit is per matchup. */
@@ -50,14 +33,6 @@ function forme(species: string, members: { species: string, item: string }[] = t
 type Result = { games: number, wins: number }
 const standing = (row: Result) => (2 * row.wins < row.games ? 'behind' : 2 * row.wins > row.games ? 'ahead' : 'level')
 const TONE = { behind: 'text-error', ahead: 'text-success', level: 'text-toned' }
-/** A win rate's cell in the list, as the threats' grid: the worse, the darker, fixed in both themes, text at 4.5:1 on each. */
-const heat = (p: number) => (p >= 60
-  ? 'bg-green-100 text-green-950'
-  : p >= 50
-    ? 'bg-zinc-100 text-zinc-900'
-    : p >= 40
-      ? 'bg-red-200 text-red-950'
-      : p >= 25 ? 'bg-red-400 text-zinc-950' : 'bg-red-800 text-white')
 /** Where a rate's margin of error lies on a bar from 0 to 100. */
 function band(percent: number, margin: number) {
   const from = Math.max(0, percent - margin)
@@ -69,7 +44,7 @@ function band(percent: number, margin: number) {
  */
 function shown(w: ReturnType<typeof weights>[number]) {
   const sides = [w.with, w.without].map(side => ({ percent: Math.round(100 * side.rate), games: side.games }))
-  return { mine: w.mine, names: w.mine.split(' + '), sides, up: w.gap > 0, points: `${w.gap > 0 ? '+' : '−'}${Math.abs(Math.round(100 * w.gap))}` }
+  return { mine: w.mine, names: w.mine.split(' + '), sides, up: w.gap > 0, points: pointsText(w.gap) }
 }
 
 /** The opponent whose games are open, by its place in the field. */
@@ -642,90 +617,30 @@ watch(() => state.value.games, (games) => {
             <span class="block text-toned">{{ t('winrate.real', { percent: realAll }) }}</span>
           </p>
         </div>
-        <!-- Drawn from the numbers its name states in words. -->
-        <div
-          role="img"
-          :aria-label="`${t('winrate.bar', { percent, low, high })} ${t(`winrate.${reading}`, { target })}`"
-          class="relative h-[30px]"
-        >
-          <div class="absolute inset-x-0 top-1.5 h-2 rounded-full bg-accented/60" />
-          <div
-            class="absolute top-1.5 h-2 bg-inverted/40"
-            :style="{ left: `${low}%`, width: `${high - low}%` }"
-          />
-          <div
-            class="absolute top-0.5 -ml-px h-4 w-[3px] rounded-sm bg-inverted"
-            :style="{ left: `${percent}%` }"
-          />
-          <div
-            class="absolute top-0 h-5 border-l-2 border-dashed border-(--ui-text-toned)"
-            :style="{ left: `${target}%` }"
-          />
-          <span
-            class="absolute top-[18px] -translate-x-full whitespace-nowrap pr-0.5 text-[11px] leading-3 text-toned"
-            :style="{ left: `${target}%` }"
-          >{{ t('winrate.target', { target }) }}</span>
-        </div>
+        <WinRateBar
+          labelled
+          class="block"
+        />
       </div>
-      <p
-        v-else-if="!state.running"
-        class="text-sm text-toned"
-      >
-        {{ t('winrate.verdictNone') }}
-      </p>
-
       <p
         v-if="!ready"
         class="text-sm text-warning"
       >
-        {{ t('winrate.needMoves') }}
+        {{ t(need) }}
       </p>
+      <!-- The run starts by itself when the team changes: there is nothing to press. -->
       <div
-        v-else-if="state.running"
-        class="flex items-center gap-2.5"
+        v-else-if="waiting"
+        class="space-y-1"
       >
-        <div class="flex-1 space-y-1">
-          <UProgress
-            :model-value="state.games"
-            :max="state.total"
-            :aria-label="t('winrate.progress', { games: gamesText(state.games), total: gamesText(state.total) })"
-          />
-          <p
-            role="status"
-            class="text-xs text-toned"
-          >
-            {{ t('winrate.progress', { games: gamesText(state.games), total: gamesText(state.total) }) }} · {{ t('winrate.threads', { n: state.threads ?? 0 }, state.threads ?? 0) }}
-          </p>
-        </div>
-        <UButton
-          color="neutral"
-          variant="subtle"
-          icon="i-lucide-square"
-          class="min-h-11"
-          @click="reset"
-        >
-          {{ t('winrate.stop') }}
-        </UButton>
-      </div>
-      <!-- The two runs as one control: the quick one is the usual choice. -->
-      <div
-        v-else
-        class="flex overflow-hidden rounded-lg border border-accented"
-      >
-        <button
-          v-for="(games, i) in [1000, 4000]"
-          :key="games"
-          type="button"
-          class="flex min-h-11 flex-1 items-center justify-center gap-1.5 font-semibold -outline-offset-2"
-          :class="i ? 'border-l border-accented' : 'bg-inverted text-inverted'"
-          @click="start(games)"
-        >
-          <UIcon
-            name="i-lucide-play"
-            class="size-4"
-          />
-          {{ t(i ? 'winrate.precise' : 'winrate.quick') }}
-        </button>
+        <UProgress
+          :model-value="state.games"
+          :max="state.total || RUN_GAMES"
+          :aria-label="t('winrate.progress', progress)"
+        />
+        <p class="text-xs text-toned">
+          {{ t('winrate.progress', progress) }} · {{ t('winrate.threads', { n: state.threads ?? 0 }, state.threads ?? 0) }}
+        </p>
       </div>
       <UAlert
         v-if="ready && state.blocked"
@@ -815,37 +730,17 @@ watch(() => state.value.games, (games) => {
         >
           <button
             type="button"
-            class="grid min-h-[52px] w-full grid-cols-[minmax(0,216px)_minmax(36px,1fr)_44px] items-center gap-2 rounded-lg px-2 py-1 text-left -outline-offset-2"
+            class="block min-h-[52px] w-full rounded-lg px-2 py-1 text-left -outline-offset-2"
             :aria-label="t(tally(row).tied ? 'winrate.opponentTied' : 'winrate.opponent', { title: row.names, ...tally(row) })"
             :data-opponent="row.index"
             @click="show(row.index)"
           >
-            <span class="flex min-w-0">
-              <PokemonSprite
-                v-for="m in field[row.index]!.members"
-                :key="m.species"
-                :species="battleForme(m.species, m.item)"
-                :name="m.species"
-                class="size-9 max-[379px]:size-7"
-              />
-            </span>
-            <!-- One bar: won, tied, lost. The exact counts are in the button's name and on the opponent's screen. -->
-            <span class="flex h-2.5 overflow-hidden rounded-full">
-              <span
-                class="game-won"
-                :style="{ width: `${100 * tally(row).won / row.games}%` }"
-              />
-              <span
-                class="bg-accented"
-                :style="{ width: `${100 * tally(row).tied / row.games}%` }"
-              />
-              <span class="game-lost flex-1" />
-            </span>
-            <!-- The site's heatmap cell: coloured, and always with its number. -->
-            <span
-              class="flex h-9 items-center justify-center rounded text-sm font-bold tabular-nums ring-1 ring-inset ring-black/10"
-              :class="heat(Math.round(100 * row.wins / row.games))"
-            >{{ Math.round(100 * row.wins / row.games) }}%</span>
+            <WinRateRow
+              :opponent="row.index"
+              :games="row.games"
+              :wins="row.wins"
+              :ties="row.ties"
+            />
           </button>
         </li>
       </ul>

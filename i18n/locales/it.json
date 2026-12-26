@@ -17,8 +17,8 @@
     "count": "{n} / 6",
     "editShort": "Modifica",
     "removeShort": "Rimuovi",
-    "hint": "Tocca un Pokémon per strumento, abilità e mosse.",
-    "warning": "mosse non valide"
+    "warning": "mosse non valide",
+    "ko": "KO da 1 minaccia su {total} | KO da {n} minacce su {total}"
   },
   "import": {
     "title": "Importa un team",
@@ -134,7 +134,7 @@
   },
   "advice": {
     "heading": "Consigli dell'AI",
-    "intro": "Claude legge il team e l'analisi qui sopra e propone fino a 5 modifiche.",
+    "intro": "Claude legge il team e la sua analisi e propone fino a 5 modifiche.",
     "ask": "Chiedi consigli",
     "again": "Chiedi di nuovo",
     "key": "Chiave dell'app",
@@ -145,15 +145,14 @@
   },
   "winrate": {
     "needMoves": "Dai almeno una mossa a ogni Pokémon per simulare.",
-    "quick": "1.000 partite",
-    "precise": "4.000 partite",
+    "needTwo": "Servono almeno due Pokémon per simulare.",
     "stop": "Ferma",
+    "started": "Simulazione avviata: {total} partite.",
     "progress": "{games} partite su {total}",
     "threads": "in background su {n} processo | in background su {n} processi",
     "noThreads": "Questo browser non permette i processi in background: la simulazione non può partire senza bloccare la pagina. Prova in un altro browser.",
     "experimental": "Sperimentale",
     "result": "Risultato",
-    "verdictNone": "Nessuna simulazione ancora.",
     "played": "{n} partite",
     "real": "≈ {percent}% nei tornei veri",
     "bar": "Win rate {percent}%, margine d'errore da {low}% a {high}%.",
@@ -260,38 +259,36 @@
     "types": "Tipi",
     "roles": "Ruoli",
     "speed": "Velocità",
-    "advice": "Consigli",
     "empty": "Aggiungi almeno un Pokémon per vedere questa analisi.",
-    "toTeam": "Vai al team"
+    "toTeam": "Vai al team",
+    "back": "Torna al report"
   },
   "problems": {
-    "heading": "Da sistemare",
-    "intro": "Nessun problema grave nelle analisi. | 1 problema: il più grave di ogni analisi. | {n} problemi: il più grave di ogni analisi.",
-    "open": "Apri {where}",
+    "count": "problemi | problema | problemi",
+    "none": "Nessun problema grave nelle analisi.",
     "good": "Risposta solida a tutte le {n} minacce.",
+    "exposed": "{name} va KO contro {count} su {total}",
+    "rest": "+ altre {n}",
+    "all": "Tutte le {n}",
+    "teams": "I {n} team",
+    "askAll": "Chiedi consigli su tutto il team",
     "noAnswer": {
-      "title": "1 minaccia su {total} senza risposta solida | {n} minacce su {total} senza risposta solida",
-      "detail": "{names}: il tuo colpo migliore toglie meno di metà dei PS."
+      "title": "1 minaccia su {total} senza risposta solida | {n} minacce su {total} senza risposta solida"
     },
     "ko": {
-      "title": "1 minaccia su {total} con KO sicuro | {n} minacce su {total} con KO sicuro",
-      "detail": "KO sicuro in un colpo. {name} (nel {usage}% dei team) mette KO {kos} dei tuoi. Il più esposto è {exposed}: va KO contro {count} delle {total} minacce."
+      "title": "1 minaccia su {total} con KO sicuro | {n} minacce su {total} con KO sicuro"
     },
     "type": {
-      "title": "{weak} deboli a {type}, nessuno resiste | {weak} deboli a {type}, 1 resiste | {weak} deboli a {type}, {n} resistono",
-      "detail": "{members}."
+      "title": "{weak} deboli a {type}, nessuno resiste | {weak} deboli a {type}, 1 resiste | {weak} deboli a {type}, {n} resistono"
     },
     "roles": {
-      "title": "Manca 1 ruolo su {total} | Mancano {n} ruoli su {total}",
-      "detail": "{names}."
+      "title": "Manca 1 ruolo su {total} | Mancano {n} ruoli su {total}"
     },
     "speed": {
-      "title": "1 minaccia più veloce di tutto il team | {n} minacce più veloci di tutto il team",
-      "detail": "{names}. Il tuo più veloce è {name}, {speed}."
+      "title": "1 minaccia più veloce di tutto il team | {n} minacce più veloci di tutto il team"
     },
     "winrate": {
       "title": "Vinte {won}, perse {lost} contro un top 10",
-      "detail": "{names}. Solo 1 partita: campione piccolo. | {names}. Solo {n} partite: campione piccolo.",
       "titleTied": "Vinte {won}, pari {tied}, perse {lost} contro un top 10"
     }
   }

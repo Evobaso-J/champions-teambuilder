@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Hit, Matchup, SpeedRow, TypeRow } from './analysis'
 import { emptyMember, meta } from './dex'
 import { tally } from './field'
-import { exposedTypes, fasterThreats, problems, unanswered, withKo } from './problems'
+import { exposedTypes, fasterThreats, koCounts, problems, unanswered, withKo } from './problems'
 
 const team = ['Sneasler', 'Incineroar', 'Garchomp'].map(emptyMember)
 const hit = (max: number): Hit => ({ attacker: 'a', defender: 'b', move: 'm', min: max - 10, max })
@@ -29,6 +29,12 @@ describe('analysis verdicts', () => {
 
   it('keeps the threats with a sure knockout', () => {
     expect(withKo([matchup(0, 80, []), matchup(1, 80, ['Garchomp'])])).toHaveLength(1)
+  })
+
+  it('counts for each member the threats that knock it out, in team order', () => {
+    const list = [matchup(0, 80, ['Garchomp', 'Sneasler']), matchup(1, 80, ['Garchomp']), matchup(2, 80, [])]
+    expect(koCounts(team, list)).toEqual([1, 0, 2])
+    expect(koCounts([], list)).toEqual([])
   })
 
   it('lists the types with more weak than resistant members, the most lopsided first', () => {

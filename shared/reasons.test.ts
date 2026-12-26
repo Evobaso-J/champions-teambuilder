@@ -97,6 +97,10 @@ describe('watchable', () => {
     const kept = [game(0, true, 0), game(1, true, 1), game(2, true, 2), game(3, false, 5), game(4, false, 1), game(5, false, 3)]
     expect(watchable(kept, 4).map(r => r.game)).toEqual([4, 5, 0, 1])
   })
+  it('prefers, at the same errors, the games that left less on the table', () => {
+    const kept = [{ ...game(0, false, 0), waste: 9 }, { ...game(1, false, 0), waste: 2 }, { ...game(2, false, 1), waste: 0 }]
+    expect(watchable(kept, 2).map(r => r.game)).toEqual([1, 0])
+  })
   it('fills a short half with the other', () => {
     const kept = [game(0, true, 0), game(1, false, 4), game(2, false, 1), game(3, false, 2)]
     expect(watchable(kept, 4).map(r => r.game)).toEqual([2, 3, 1, 0])

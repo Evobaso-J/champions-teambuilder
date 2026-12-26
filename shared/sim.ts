@@ -917,6 +917,26 @@ export function rateOptions(battle: Battle, side: Side, usual: string): { option
   })
 }
 
+/**
+ * What `choice` leaves on the table, in HP bars: how much more the best thing each slot could do was worth,
+ * rated one turn ahead and summed. One turn is what the planner judges best, and it is the turn a viewer of the
+ * replay sees. It is hindsight, as the viewer's is: the foe's answer is the one it draws, so a good choice that
+ * the answer made useless counts too. It ranks games; it does not tell a blunder from bad luck.
+ * The battle itself is left as it was, so a judged game is the same game.
+ */
+export function judged(battle: Battle, side: Side, choice: string): number {
+  const { depth, tries } = settings
+  // shortcut: one try an option, so that every game of a run can be judged: over a game its waste ranks 60 games
+  // like nine tries do at 0.70 (three: 0.89, at 2.6 times the time), judge the best again if that is too loose.
+  Object.assign(settings, { depth: { p1: 1, p2: 1 }, tries: 1 })
+  try {
+    return rateOptions(battle, side, choice).reduce((sum, options) => sum + Math.max(0, ...options.map(o => o.score - options[0]!.score)), 0)
+  }
+  finally {
+    Object.assign(settings, { depth, tries })
+  }
+}
+
 /** Choices the simulator refused since the module loaded. Tests keep this empty. */
 export const refused: string[] = []
 

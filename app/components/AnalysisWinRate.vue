@@ -10,7 +10,7 @@ import type { Replay } from '~/composables/useSimulation'
 
 const { t } = useI18n()
 const team = useTeam()
-const { state, start, reset, scout, stopScout } = useSimulation()
+const { state, start, reset, scout, stopScout, judge } = useSimulation()
 
 const ready = computed(() => team.value.every(m => m.moves.length > 0))
 /** Every game between two top teams has one winner, so together they average exactly half. */
@@ -141,6 +141,11 @@ async function show(index: number) {
   // Back on the list, focus returns to the opponent that was open, which also scrolls it into view.
   else root.value?.querySelector<HTMLElement>(`[data-opponent="${from}"]`)?.focus()
 }
+
+// An opponent's games are judged when it is opened, or as soon as what was in the way has ended.
+watch(() => [watching.value, state.value.scouting, state.value.running, state.value.judging] as const, ([index]) => {
+  if (index >= 0) judge(index)
+})
 
 // A new run or a changed team empties the result: the open replay goes with it, so a later run does not reopen it.
 watch(() => state.value.games, (games) => {
@@ -314,6 +319,13 @@ watch(() => state.value.games, (games) => {
     <template v-else>
       <p class="text-[13px] leading-[18px] text-toned">
         {{ t('winrate.watchHint') }}
+      </p>
+      <p
+        v-if="state.judging"
+        role="status"
+        class="text-[13px] leading-[18px]"
+      >
+        {{ t('winrate.judging', { games: state.judging.games, total: state.judging.total }) }}
       </p>
       <ul class="divide-y divide-default rounded-lg border border-default">
         <li

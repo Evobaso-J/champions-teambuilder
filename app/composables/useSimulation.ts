@@ -13,17 +13,19 @@ interface Simulation {
   games: number
   wins: number
   /** Games, wins (a tie is half a win) and ties against each team of the field, in the field's order, with the games kept to watch and what the lost and the won ones have in common. `best`: the arrangements a search found to win most, see shared/scout.ts. */
-  opponents: { games: number, wins: number, ties?: number, replays: Replay[], why: Pattern, best?: Tried[] }[]
+  opponents: { games: number, wins: number, ties?: number, replays: Replay[], why: Pattern, best?: Tried[], judged?: boolean }[]
   /** A search for the best four against one opponent is on: how far it is. */
   scouting?: { opponent: number, games: number, total: number }
+  /** The games kept against one opponent are being played again to count their weak plays. */
+  judging?: { opponent: number, games: number, total: number }
   /** How many background threads are playing. */
   threads?: number
   /** This browser refused to start background threads, so no game was played. */
   blocked?: boolean
 }
 
-/** `errors`: choices in the game that a person would not make. */
-export interface Replay { game: number, won: boolean, tied?: boolean, seat: 'p1' | 'p2', errors: number, log: string[] }
+/** `errors`: choices in the game that a person would not make. `waste`: the HP bars its choices left on the table, see `judged` in shared/sim.ts, once it has been judged. */
+export interface Replay { game: number, won: boolean, tied?: boolean, seat: 'p1' | 'p2', errors: number, waste?: number, log: string[] }
 /** Games run on this many threads at most: more starves the page on big machines and gains little. */
 const MAX_WORKERS = 8
 
@@ -41,7 +43,7 @@ function load(team: Member[]): Simulation {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null')
     if (saved?.team === JSON.stringify(team) && saved.state?.opponents?.length === field.length) {
       for (const o of saved.state.opponents) o.replays = o.replays.map(markRaw)
-      return { ...saved.state, running: false, scouting: undefined }
+      return { ...saved.state, running: false, scouting: undefined, judging: undefined }
     }
   }
   catch { /* nothing usable saved: start empty */ }
@@ -64,7 +66,7 @@ function save(team: Member[], state: Simulation) {
 }
 
 /** What a thread sends back for one game. */
-interface Played { job: Job, result: number, log: string[], errors: number, brought: string[], foeLead: string[], falls: string[] }
+interface Played { job: Job, result: number, log: string[], errors: number, brought: string[], foeLead: string[], falls: string[], waste?: number }
 
 function stop() {
   for (const worker of pool) worker.terminate()
@@ -181,6 +183,7 @@ export function useSimulation() {
     const mine = ++run
     stop()
     const members: Member[] = JSON.parse(JSON.stringify(team.value))
+    state.value.judging = undefined
     state.value.scouting = { opponent, games: 0, total: TOTAL }
     let found: Tried[] = []
     let from = 0
@@ -215,5 +218,32 @@ export function useSimulation() {
     state.value.scouting = undefined
   }
 
-  return { state, start, reset, scout, stopScout }
+  /**
+   * Plays every game against one opponent again, counting its weak plays, and keeps the ones played best of all.
+   * It waits its turn: a run or a search in progress is not interrupted for it.
+   */
+  async function judge(opponent: number) {
+    const s = state.value
+    const o = s.opponents[opponent]
+    if (!o || o.judged || !o.games || s.running || s.scouting || s.judging) return
+    const mine = ++run
+    const members: Member[] = JSON.parse(JSON.stringify(team.value))
+    // The same seeds give the same games: only the judgement is new.
+    const jobs = schedule(s.total).filter(job => job.opponent === opponent).map(job => ({ ...job, judge: true }))
+    s.judging = { opponent, games: 0, total: jobs.length }
+    let best: Replay[] = []
+    const done = await play(jobs, members, mine, ({ job, result, log, errors, waste }) => {
+      best.push(markRaw({ game: job.game, won: result === 1, tied: result === 0.5, seat: job.swap ? 'p2' : 'p1', errors, waste, log }))
+      best = watchable(best, 2 * WATCHED)
+      state.value.judging!.games++
+    })
+    if (mine !== run) return
+    state.value.judging = undefined
+    if (!done) return
+    o.replays = watchable(best, WATCHED)
+    o.judged = true
+    save(members, state.value)
+  }
+
+  return { state, start, reset, scout, stopScout, judge }
 }

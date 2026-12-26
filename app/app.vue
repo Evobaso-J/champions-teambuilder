@@ -7,12 +7,12 @@ const team = useTeam()
 const { screen, from, go } = useScreen()
 const { state, start, reset } = useSimulation()
 const { list } = useReport()
-const { done, progress, percent, low, high } = useWinRate()
+const { done, auto, progress, percent, low, high } = useWinRate()
 
 /** A change is followed by a run once the team has rested this long: an edit is many changes in a row. */
 const REST = 800
 let rest: ReturnType<typeof setTimeout> | undefined
-/** Plays the team's games by itself, when it can be simulated and its result is not there yet. One run at a time: `start` ends the one before. */
+/** Plays a changed team's games by itself, when it can be simulated and its result is not there yet. One run at a time: `start` ends the one before. */
 function simulate() {
   clearTimeout(rest)
   if (playable(team.value) && !state.value.running && !state.value.blocked && state.value.games < RUN_GAMES) rest = setTimeout(start, REST)
@@ -22,9 +22,9 @@ function simulate() {
 watch(team, (now) => {
   saveTeam(now)
   reset()
+  auto.value = true
   simulate()
 }, { deep: true })
-onMounted(simulate)
 
 /** The problem the analysis on show was opened from, while it is still one: its action stays at hand. */
 const problem = computed(() => list.value.find(p => p.kind === from.value && p.screen === screen.value))

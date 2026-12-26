@@ -147,6 +147,7 @@
     "needMoves": "Dai almeno una mossa a ogni Pokémon per simulare.",
     "needTwo": "Servono almeno due Pokémon per simulare.",
     "stop": "Ferma",
+    "start": "Simula {total} partite",
     "started": "Simulazione avviata: {total} partite.",
     "progress": "{games} partite su {total}",
     "threads": "in background su {n} processo | in background su {n} processi",

@@ -5,8 +5,8 @@ import { SOLID, exposedTypes, unanswered } from '~~/shared/problems'
 const { t } = useI18n()
 const team = useTeam()
 const { go } = useScreen()
-const { state } = useSimulation()
-const { done, ready, need, waiting, progress, percent, error, target } = useWinRate()
+const { state, start } = useSimulation()
+const { done, ready, need, waiting, idle, progress, percent, error, target } = useWinRate()
 const { matchups, chart, speeds } = useAnalysis()
 const { editing, managing, advising, kos, costly, list, counts } = useReport()
 
@@ -107,7 +107,7 @@ const ICONS = { threats: 'i-lucide-shield', winrate: 'i-lucide-percent', types: 
         type="button"
         class="min-w-0 flex-1 space-y-1 border-l p-3 text-left -outline-offset-2"
         :class="TONE[tone].line"
-        @click="go('winrate')"
+        @click="idle ? start() : go('winrate')"
       >
         <span class="block text-xs text-toned">{{ t('nav.winrate') }}</span>
         <template v-if="done">
@@ -132,6 +132,16 @@ const ICONS = { threats: 'i-lucide-shield', winrate: 'i-lucide-percent', types: 
           />
           <span class="block text-xs tabular-nums text-toned">{{ t('winrate.progress', progress) }}</span>
         </template>
+        <span
+          v-else-if="idle"
+          class="flex min-h-9 items-center gap-1.5 text-sm font-semibold text-primary"
+        >
+          <UIcon
+            name="i-lucide-play"
+            class="size-4"
+          />
+          {{ t('winrate.start', { total: progress.total }) }}
+        </span>
         <span
           v-else
           class="block text-2xl font-bold leading-none"

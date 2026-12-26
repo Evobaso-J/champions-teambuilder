@@ -10,8 +10,8 @@ import type { Replay } from '~/composables/useSimulation'
 
 const { t } = useI18n()
 const team = useTeam()
-const { state, scout, stopScout } = useSimulation()
-const { average, target, done, ready, need, waiting, progress, percent, error, low, high, reading } = useWinRate()
+const { state, start, scout, stopScout } = useSimulation()
+const { average, target, done, ready, need, waiting, idle, progress, percent, error, low, high, reading } = useWinRate()
 /** What a simulated rate is worth in real matches, in points: the bot overstates its edge. */
 const real = (rate: number) => Math.round(100 * shrunk(rate))
 /** Over all opponents: the mean of what each one's rate is worth, since the fit is per matchup. */
@@ -628,7 +628,7 @@ watch(() => state.value.games, (games) => {
       >
         {{ t(need) }}
       </p>
-      <!-- The run starts by itself when the team changes: there is nothing to press. -->
+      <!-- The run starts by itself when the team changes: only a team the page opened with waits to be asked. -->
       <div
         v-else-if="waiting"
         class="space-y-1"
@@ -642,6 +642,14 @@ watch(() => state.value.games, (games) => {
           {{ t('winrate.progress', progress) }} · {{ t('winrate.threads', { n: state.threads ?? 0 }, state.threads ?? 0) }}
         </p>
       </div>
+      <UButton
+        v-else-if="idle"
+        icon="i-lucide-play"
+        class="min-h-11"
+        @click="start()"
+      >
+        {{ t('winrate.start', { total: progress.total }) }}
+      </UButton>
       <UAlert
         v-if="ready && state.blocked"
         color="error"

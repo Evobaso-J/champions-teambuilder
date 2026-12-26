@@ -23,9 +23,13 @@ export function useWinRate() {
   /** Above or below the target, and whether the interval leaves that open. */
   const reading = computed(() =>
     `${percent.value >= target ? 'above' : 'below'}${low.value < target && high.value >= target ? 'Unsure' : 'Sure'}`)
-  /** The run starts by itself: until its result is there, its progress is what there is to show. */
-  const waiting = computed(() => ready.value && !done.value && !state.value.blocked)
+  /** Set by the first change of the team: a team that was already there when the page opened is not played unasked. */
+  const auto = useState('auto-run', () => false)
+  /** After a change the run starts by itself: until its result is there, its progress is what there is to show. */
+  const waiting = computed(() => ready.value && !done.value && !state.value.blocked && (auto.value || state.value.running))
+  /** A team the page opened with, and no result for it: the run waits to be asked for. */
+  const idle = computed(() => ready.value && !done.value && !state.value.blocked && !waiting.value)
   /** The same words for the bar's name and the line under it. */
   const progress = computed(() => ({ games: gamesText(state.value.games), total: gamesText(state.value.total || RUN_GAMES) }))
-  return { average, target, done, ready, need, waiting, progress, percent, error, low, high, reading }
+  return { average, target, done, ready, need, auto, waiting, idle, progress, percent, error, low, high, reading }
 }

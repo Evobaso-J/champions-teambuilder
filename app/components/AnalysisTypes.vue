@@ -38,9 +38,7 @@ const groups = computed(() => [
       :bad="exposed.length > 0"
     />
 
-    <table
-      aria-describedby="types-intro"
-      class="-mx-[3px] w-[calc(100%+6px)] max-w-none table-fixed border-separate border-spacing-[3px] text-center">
+    <table class="-mx-[3px] w-[calc(100%+6px)] max-w-none table-fixed border-separate border-spacing-[3px] text-center">
       <colgroup>
         <col class="w-16">
         <col
@@ -140,27 +138,24 @@ const groups = computed(() => [
       {{ all ? t('types.hide', { n: safe.length }) : t('types.showAll', { n: chart.length }) }}
     </UButton>
 
-    <ul
-      :aria-label="t('types.legend')"
-      class="flex flex-wrap gap-x-3 gap-y-1.5 text-xs text-toned"
-    >
-      <li
-        v-for="cell in LEGEND"
-        :key="cell.text"
-        class="flex items-center gap-1.5"
+    <HowToRead>
+      <p>{{ t('types.intro') }}</p>
+      <ul
+        :aria-label="t('types.legend')"
+        class="flex flex-wrap gap-x-3 gap-y-1.5"
       >
-        <span
-          class="flex h-5 w-6 items-center justify-center rounded text-[11px] font-bold"
-          :class="cell.tone"
-        >{{ cell.text }}</span>
-        {{ t(`types.${cell.legend}`) }}
-      </li>
-    </ul>
-    <p
-      id="types-intro"
-      class="text-xs text-muted"
-    >
-      {{ t('types.intro') }}
-    </p>
+        <li
+          v-for="cell in LEGEND"
+          :key="cell.text"
+          class="flex items-center gap-1.5"
+        >
+          <span
+            class="flex h-5 w-6 items-center justify-center rounded text-[11px] font-bold"
+            :class="cell.tone"
+          >{{ cell.text }}</span>
+          {{ t(`types.${cell.legend}`) }}
+        </li>
+      </ul>
+    </HowToRead>
   </div>
 </template>

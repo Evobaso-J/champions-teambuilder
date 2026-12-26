@@ -104,7 +104,12 @@ const ladder = computed(() => (trickRoom.value ? [...speeds.value].reverse() : s
               />
               <span class="flex min-w-0 items-baseline gap-1.5 rounded-md bg-primary px-2 py-0.5 font-semibold text-inverted">
                 <span class="truncate">{{ row.name }}</span>
-                <span class="whitespace-nowrap text-[10px] font-medium">{{ row.tie ? `${t('speed.yours')} · ${t('speed.tie')}` : t('speed.yours') }}</span>
+                <!-- The column says whose it is; a screen reader has no column. -->
+                <span class="sr-only">{{ t('speed.yours') }}</span>
+                <span
+                  v-if="row.tie"
+                  class="whitespace-nowrap text-[10px] font-medium"
+                >{{ t('speed.tie') }}</span>
               </span>
             </span>
           </div>
@@ -114,8 +119,8 @@ const ladder = computed(() => (trickRoom.value ? [...speeds.value].reverse() : s
     <p class="text-center text-xs text-toned">
       {{ t('speed.last') }}
     </p>
-    <p class="text-xs text-muted">
-      {{ t('speed.intro') }}
-    </p>
+    <HowToRead>
+      <p>{{ t('speed.intro') }}</p>
+    </HowToRead>
   </div>
 </template>

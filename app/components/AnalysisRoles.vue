@@ -18,9 +18,7 @@ function forme(species: string) {
   <div class="space-y-3">
     <ScreenHead
       :title="t('nav.roles')"
-      :verdict="missing.length
-        ? t('roles.verdict', { names: missing.map(r => shortRole(t(`roles.${r.id}`))).join(', ') })
-        : t('roles.verdictNone')"
+      :verdict="missing.length ? undefined : t('roles.verdictNone')"
       :count="`${missing.length} / ${roles.length}`"
       :bad="missing.length > 0"
     />
@@ -40,7 +38,6 @@ function forme(species: string) {
             class="size-[18px] shrink-0 text-error"
           />
           <span class="flex-1 font-semibold">{{ t(`roles.${role.id}`) }}</span>
-          <span class="text-xs font-semibold text-error">{{ t('roles.missing') }}</span>
         </li>
       </ul>
     </template>
@@ -82,8 +79,8 @@ function forme(species: string) {
       </ul>
     </template>
 
-    <p class="text-xs text-muted">
-      {{ t('roles.intro') }}
-    </p>
+    <HowToRead>
+      <p>{{ t('roles.intro') }}</p>
+    </HowToRead>
   </div>
 </template>

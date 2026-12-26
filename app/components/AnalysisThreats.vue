@@ -62,9 +62,7 @@ const answerTone = (hit: Hit | null) => ((hit?.max ?? 0) < SOLID ? 'text-error' 
       </button>
     </div>
 
-    <table
-      aria-describedby="threats-legend"
-      class="-mx-[3px] w-[calc(100%+6px)] max-w-none table-fixed border-separate border-spacing-x-[3px] border-spacing-y-0 text-center">
+    <table class="-mx-[3px] w-[calc(100%+6px)] max-w-none table-fixed border-separate border-spacing-x-[3px] border-spacing-y-0 text-center">
       <colgroup>
         <col class="w-12">
         <col>
@@ -291,25 +289,22 @@ const answerTone = (hit: Hit | null) => ((hit?.max ?? 0) < SOLID ? 'text-error' 
       </tbody>
     </table>
 
-    <div class="space-y-1.5 text-xs text-toned">
-      <div
-        aria-hidden="true"
-        class="flex items-center gap-[3px]"
-      >
-        <span
-          v-for="step in SCALE"
-          :key="step.max"
-          class="flex h-[22px] w-8 items-center justify-center rounded text-[11px] font-bold tabular-nums ring-1 ring-inset ring-black/10"
-          :style="step.style"
-        >{{ step.max }}</span>
-        <span class="ml-1.5 flex h-[22px] w-8 items-center justify-center rounded bg-[#991b1b] text-[11px] font-bold text-white">{{ t('threats.ko') }}</span>
-      </div>
-      <p id="threats-legend">
-        {{ t('threats.legend') }}
-      </p>
+    <!-- The key of the grid's colours stays on show; what a cell measures is in the help below. -->
+    <div
+      aria-hidden="true"
+      class="flex items-center gap-[3px]"
+    >
+      <span
+        v-for="step in SCALE"
+        :key="step.max"
+        class="flex h-[22px] w-8 items-center justify-center rounded text-[11px] font-bold tabular-nums ring-1 ring-inset ring-black/10"
+        :style="step.style"
+      >{{ step.max }}</span>
+      <span class="ml-1.5 flex h-[22px] w-8 items-center justify-center rounded bg-[#991b1b] text-[11px] font-bold text-white">{{ t('threats.ko') }}</span>
     </div>
-    <p class="text-xs text-muted">
-      {{ t('threats.intro', { n: THREATS }) }}
-    </p>
+    <HowToRead>
+      <p>{{ t('threats.legend') }}</p>
+      <p>{{ t('threats.intro', { n: THREATS }) }}</p>
+    </HowToRead>
   </div>
 </template>

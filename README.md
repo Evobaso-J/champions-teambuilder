@@ -63,6 +63,9 @@ whatever order the workers finish in.
   bot draws leads, status moves and switches at those rates and picks attacks by damage,
   weighted by how much players favour each one. A Pokémon with too few replays falls back to
   each move's average rate, then to fixed rules.
+  A hit that lands before the foe moves, by priority or by Speed, also counts what it saves: the foe's hardest hit
+  when it knocks it out, and for a move that weakens with its user's HP (Dragon Energy) the share the hit takes off.
+  The bot then uses priority attacks 2.0 times a game against 1.3 before (people: 2.5, on 600 ladder games).
 - `pnpm fidelity` plays the field against itself and compares the bot's rates with the
   playbook's. With the playbook the mean gap is 8.9 points on move choice (13.9 without), 7.1 on
   leads (12.5) and 1.7 on switch rate (9.5). It measures resemblance, not playing strength.

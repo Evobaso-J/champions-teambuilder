@@ -59,6 +59,10 @@ export function damage(battle: Battle, attacker: Sim, defender: Sim, move: strin
   return estimate
 }
 
+/** A move's priority from this user now: Grassy Glide gains one on Grassy Terrain when its user is on the ground. */
+const priorityOf = (battle: Battle, user: Sim, move: string) =>
+  battle.dex.moves.get(move).priority + Number(toID(move) === 'grassyglide' && battle.field.isTerrain('grassyterrain') && !!user.isGrounded())
+
 function calculated(battle: Battle, attacker: Sim, defender: Sim, move: string): number {
   const mon = (p: Sim) => {
     // A Pokémon that can still Mega Evolve is rated as its Mega: that is how it will fight.
@@ -84,8 +88,12 @@ function calculated(battle: Battle, attacker: Sim, defender: Sim, move: string):
         isFriendGuard: guarded(defender),
       },
     })
-    // The calculator rates Last Respects at its base power: it gains 50 for every ally that has fainted.
-    const overrides = toID(move) === 'lastrespects' ? { basePower: 50 * (1 + attacker.side.totalFainted) } : undefined
+    const overrides = {
+      // The calculator does not know Grassy Glide's: without it the move goes through Armor Tail.
+      priority: priorityOf(battle, attacker, move),
+      // The calculator rates Last Respects at its base power: it gains 50 for every ally that has fainted.
+      ...toID(move) === 'lastrespects' && { basePower: 50 * (1 + attacker.side.totalFainted) },
+    }
     const [lo, hi] = calculate(gen, mon(attacker), mon(defender), new Move(gen, move, { overrides }), field).range()
     return (lo + hi) / 2 / defender.maxhp
   }
@@ -95,6 +103,8 @@ function calculated(battle: Battle, attacker: Sim, defender: Sim, move: string):
   }
 }
 
+/** Moves whose power falls with their user's HP. */
+const FADING = ['dragonenergy', 'eruption', 'waterspout']
 const attacks = (p: Sim) => p.moves.filter(id => p.battle.dex.moves.get(id).category !== 'Status')
 /** The strongest hit `attacker` has into `defender`, as a fraction of its full HP. */
 const bestDamage = (battle: Battle, attacker: Sim, defender: Sim) =>
@@ -440,13 +450,28 @@ function switchChoices(battle: Battle, side: Side, req: ActiveRequest[], usual: 
 }
 
 /** Picks one move for an active Pokémon. `planned` holds the damage its partner already aimed at each foe. */
-function pickMove(battle: Battle, side: Side, me: Sim, req: ActiveRequest, planned: Map<Sim, number>, attacksOnly = false): string {
+export function pickMove(battle: Battle, side: Side, me: Sim, req: ActiveRequest, planned: Map<Sim, number>, attacksOnly = false): string {
   const foes = alive(side.foe.active)
   const ally = alive(side.active).find(p => p !== me)
   const left = (t: Sim) => Math.max(0, t.hp / t.maxhp - (planned.get(t) ?? 0))
   const loc = (t: Sim) => side.foe.active.indexOf(t) + 1
   // What a hit is worth: the HP it removes, plus a bonus for the knock-out.
   const worth = (t: Sim, dmg: number) => Math.min(dmg, left(t)) + (left(t) > 0 && dmg >= left(t) ? 0.3 : 0)
+  // What a foe is about to deal with these moves: its hardest hit into each Pokémon here, summed for moves that hit both.
+  const due = (f: Sim, ids: string[], both: boolean) => {
+    const hits = alive(side.active).map(p => Math.min(p.hp / p.maxhp, Math.max(0, ...ids.map(id => damage(battle, f, p, id)))))
+    return both ? hits.reduce((sum, v) => sum + v, 0) : Math.max(0, ...hits)
+  }
+  /**
+   * What a hit saves when it lands before the foe moves, by priority or by Speed: a knock-out saves the foe's hardest
+   * hit, and a hit short of one takes its share of HP off a move that weakens with them. Without it the bot used
+   * priority moves half as often as people, and a Regidrago with no Psychic Terrain to stop them went unpunished.
+   */
+  const saved = (t: Sim, dmg: number, priority: number) => {
+    if (!left(t) || dmg <= 0 || priority < 0 || (!priority && me.getActionSpeed() <= t.getActionSpeed())) return 0
+    if (dmg >= left(t)) return due(t, attacks(t), false)
+    return due(t, attacks(t).filter(id => FADING.includes(id)), true) * dmg / (t.hp / t.maxhp)
+  }
   const mySpeed = alive(side.pokemon).reduce((s, p) => s + p.storedStats.spe, 0) / alive(side.pokemon).length
   const foeSpeed = alive(side.foe.pokemon).reduce((s, p) => s + p.storedStats.spe, 0) / alive(side.foe.pokemon).length
 
@@ -510,14 +535,16 @@ function pickMove(battle: Battle, side: Side, me: Sim, req: ActiveRequest, plann
     const bonus = m.id === 'fakeout' ? 0.4 : 0
     // Damage decides between attacks; the move players favour gets up to twice the weight of one they avoid.
     const weight = (move.accuracy === true ? 1 : move.accuracy / 100) * (usual === undefined ? 0.75 : 0.5 + usual)
+    const priority = priorityOf(battle, me, m.id)
+    const value = (f: Sim, dmg: number) => worth(f, dmg) + saved(f, dmg, priority)
     if (SINGLE_TARGET.includes(m.target)) {
       for (const f of foes) {
         const dmg = damage(battle, me, f, m.id)
-        offer(`move ${n} ${loc(f)}`, worth(f, dmg) * weight + bonus, f, dmg)
+        offer(`move ${n} ${loc(f)}`, value(f, dmg) * weight + bonus, f, dmg)
       }
     }
     else {
-      let score = foes.reduce((sum, f) => sum + worth(f, damage(battle, me, f, m.id)), 0)
+      let score = foes.reduce((sum, f) => sum + value(f, damage(battle, me, f, m.id)), 0)
       if (m.target === 'allAdjacent' && ally) score -= 1.5 * Math.min(damage(battle, me, ally, m.id), ally.hp / ally.maxhp)
       offer(`move ${n}`, score * weight)
     }

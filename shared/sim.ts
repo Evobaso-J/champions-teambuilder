@@ -633,13 +633,16 @@ export function pickMove(battle: Battle, side: Side, me: Sim, req: ActiveRequest
  */
 function pickRetreat(battle: Battle, side: Side, me: Sim, req: ActiveRequest, taken: Set<Sim>): Sim | undefined {
   if (!settings.playbook || req.trapped || req.maybeTrapped) return
-  const next = bench(battle, side, taken)[0]
-  if (!next) return
+  if (!alive(side.pokemon).some(p => !p.isActive && !taken.has(p))) return
   const rate = habits(me)?.switch ?? playbook.switch
+  // The draw comes first: on most turns it rules a switch out whatever the matchup, and rating the bench is the costly part.
+  const draw = battle.prng.random()
+  if (draw >= rate * 2.5) return
+  const next = bench(battle, side, taken)[0]!
   // Regenerator gives a third of the HP back on the way out: a hurt holder gains by leaving even in an even trade.
   const better = next.score > matchup(battle, me, alive(side.foe.active))
     || (me.ability === 'regenerator' && me.hp < me.maxhp * 2 / 3)
-  if (battle.prng.random() < rate * (better ? 2.5 : 0.3)) return next.p
+  if (draw < rate * (better ? 2.5 : 0.3)) return next.p
 }
 
 /** A variation on the usual choice, for the planner to try: no status moves, or one slot protecting. */

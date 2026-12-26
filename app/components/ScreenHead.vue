@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** Opens every analysis screen: what it is, what it found, and the count behind the finding. */
-defineProps<{ title: string, verdict: string, count: string, bad: boolean }>()
+defineProps<{ title: string, verdict?: string, count: string, bad: boolean }>()
 </script>
 
 <template>
@@ -9,7 +9,10 @@ defineProps<{ title: string, verdict: string, count: string, bad: boolean }>()
       <h2 class="text-lg font-bold">
         {{ title }}
       </h2>
-      <p class="text-[13px] font-medium leading-[18px] text-toned">
+      <p
+        v-if="verdict"
+        class="text-[13px] font-medium leading-[18px] text-toned"
+      >
         {{ verdict }}
       </p>
     </div>

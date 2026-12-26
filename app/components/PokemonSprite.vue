@@ -2,8 +2,8 @@
 import { toID } from '@smogon/calc'
 import ids from '~~/shared/sprites.json'
 
-/** The caller sets the size with a class: `size-10`. */
-const props = defineProps<{ species: string }>()
+/** The caller sets the size with a class: `size-10`. With a `name` the sprite stands for the Pokémon, alone: it is then read out and shown on hover. */
+const props = defineProps<{ species: string, name?: string }>()
 
 /** Columns of public/sprites.webp, as scripts/sprite-sheet.py lays it out. */
 const COLS = 20
@@ -23,7 +23,10 @@ const style = computed(() => {
 
 <template>
   <span
-    aria-hidden="true"
+    :role="name ? 'img' : undefined"
+    :aria-label="name"
+    :aria-hidden="name ? undefined : true"
+    :title="name"
     class="block shrink-0 [image-rendering:pixelated]"
     :style="style"
   />

@@ -15,3 +15,7 @@ export const rangeText = (hit: { min: number, max: number }) => `${hit.min}–${
 
 /** A role's name without the examples it may carry in brackets, for sentences that list several. */
 export const shortRole = (label: string) => label.split(' (')[0]!
+
+const grouped = new Intl.NumberFormat('it', { useGrouping: 'always' })
+/** A count of games as the buttons write it, "1.000": Italian leaves four digits ungrouped by default. */
+export const gamesText = (n: number) => grouped.format(n)

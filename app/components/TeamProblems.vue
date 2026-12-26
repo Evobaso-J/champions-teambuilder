@@ -47,8 +47,10 @@ const list = computed(() => problems(
   { team: team.value, matchups: matchups.value, chart: chart.value, roles: roles.value, speeds: speeds.value },
   // A run in progress has too few games to name a worst opponent.
   state.value.running ? [] : state.value.opponents,
-).map(p => ({ screen: p.screen, ...sentence(p) })))
+).map(p => ({ kind: p.kind, screen: p.screen, ...sentence(p) })))
 const answered = computed(() => !unanswered(matchups.value).length)
+/** The problem whose detail is open, by its kind: there is at most one of each. */
+const open = ref('')
 </script>
 
 <template>
@@ -74,40 +76,58 @@ const answered = computed(() => !unanswered(matchups.value).length)
     <ol>
       <li
         v-for="(p, i) in list"
-        :key="i"
+        :key="p.kind"
         class="border-t border-error/30"
       >
-        <button
-          type="button"
-          class="flex min-h-11 w-full gap-2.5 p-3 text-left -outline-offset-2"
-          @click="go(p.screen)"
-        >
-          <span
-            aria-hidden="true"
-            class="flex size-[22px] shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-inverted"
-          >{{ i + 1 }}</span>
-          <span class="min-w-0 flex-1">
-            <strong class="block font-semibold">{{ p.title }}</strong>
-            <span class="mt-0.5 block text-[13px] leading-[18px] text-toned">{{ p.detail }}</span>
-            <span class="mt-1 block text-xs font-semibold text-error underline">{{ t('problems.open', { where: t(`nav.${p.screen}`) }) }}</span>
-          </span>
-          <UIcon
-            name="i-lucide-chevron-right"
-            class="size-4 shrink-0 self-center text-error"
+        <!-- Two targets: the title opens the detail in place, the arrow goes to the problem's screen. -->
+        <div class="flex">
+          <button
+            type="button"
+            class="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 py-2 pl-3 text-left -outline-offset-2"
+            :aria-expanded="open === p.kind"
+            :aria-controls="`problem-${p.kind}`"
+            @click="open = open === p.kind ? '' : p.kind"
+          >
+            <span
+              aria-hidden="true"
+              class="flex size-[22px] shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-inverted"
+            >{{ i + 1 }}</span>
+            <strong class="min-w-0 flex-1 text-sm font-semibold">{{ p.title }}</strong>
+            <UIcon
+              name="i-lucide-chevron-down"
+              class="size-4 shrink-0 text-toned"
+              :class="{ 'rotate-180': open === p.kind }"
+            />
+          </button>
+          <UButton
+            color="error"
+            variant="ghost"
+            icon="i-lucide-arrow-right"
+            class="size-11 shrink-0 justify-center self-center"
+            :aria-label="t('problems.open', { where: t(`nav.${p.screen}`) })"
+            :title="t('problems.open', { where: t(`nav.${p.screen}`) })"
+            @click="go(p.screen)"
           />
-        </button>
+        </div>
+        <p
+          v-if="open === p.kind"
+          :id="`problem-${p.kind}`"
+          class="pb-2.5 pl-[44px] pr-3 text-[13px] leading-[18px] text-toned"
+        >
+          {{ p.detail }}
+        </p>
       </li>
     </ol>
     <p
       v-if="answered"
-      class="flex items-start gap-2 border-t px-3 py-2.5 text-[13px] leading-[18px] text-success"
+      class="flex items-center gap-2 border-t px-3 py-2.5 text-[13px] leading-[18px] text-success"
       :class="list.length ? 'border-error/30' : 'border-default'"
     >
       <UIcon
         name="i-lucide-check"
-        class="mt-px size-4 shrink-0"
+        class="size-4 shrink-0"
       />
-      <span><strong>{{ t('problems.good') }}</strong> {{ t('problems.goodText', { n: matchups.length }) }}</span>
+      {{ t('problems.good', { n: matchups.length }) }}
     </p>
   </section>
 </template>

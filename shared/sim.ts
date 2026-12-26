@@ -497,6 +497,12 @@ export function pickMove(battle: Battle, side: Side, me: Sim, req: ActiveRequest
   const played = (rate: number) => draw >= share && draw < (share += rate)
   // Encore pays most on a foe that just used a status move.
   const encorable = (f: Sim) => !!f.lastMove && f.lastMove.category === 'Status' && !f.volatiles.encore
+  // How much more often than their rate players use a status move here: Encore with such a foe in front,
+  // a move that raises the user's stats when no foe can knock it out rather than when one can (22% against 10%).
+  const often = (move: ReturnType<typeof dex.moves.get>) => {
+    if (move.id === 'encore') return foes.some(encorable) ? 2.5 : 1
+    return move.target === 'self' && move.boosts ? (threatened(me) ? 0.75 : 1.25) : 1
+  }
   let status = ''
   let best = { choice: '', score: -Infinity, target: undefined as Sim | undefined, dmg: 0 }
   const offer = (choice: string, score: number, target?: Sim, dmg = 0) => {
@@ -547,22 +553,27 @@ export function pickMove(battle: Battle, side: Side, me: Sim, req: ActiveRequest
         if (ally && (mate ? mate.category !== 'Status' : partner === undefined) && usual !== undefined && played(usual * 0.6)) status = `move ${n} -${side.active.indexOf(ally) + 1}`
       }
       // Other status moves: unless what they set up is already there.
-      else if (usual !== undefined && played(SCREENS.includes(m.id) && battle.turn > 1 ? 2.3 * (habit(me, move.name, false) ?? 0) : usual * (m.id === 'encore' && foes.some(encorable) ? 2.5 : 1)) && !(
+      else if (usual !== undefined && played(SCREENS.includes(m.id) && battle.turn > 1 ? 2.3 * (habit(me, move.name, false) ?? 0) : usual * often(move)) && !(
         (move.sideCondition && side.sideConditions[move.sideCondition])
         || (move.pseudoWeather && battle.field.pseudoWeather[move.pseudoWeather])
         || (move.weather && battle.field.weather === move.weather)
         || (move.terrain && battle.field.terrain === move.terrain)
         || (move.target === 'self' && move.boosts && Object.keys(move.boosts).some(stat => me.boosts[stat as 'atk'] >= 2))
+        || (m.id === 'wideguard' && !foes.some(f => attacks(f).some(id => battle.dex.moves.get(id).target.startsWith('allAdjacent'))))
         // Healing is for the hurt: the user, the partner when the move is aimed, or both.
         || (mends && (move.target === 'self' ? [me] : SINGLE_TARGET.includes(m.target) ? alive([ally!]) : alive(side.active)).every(p => hpOf(p) > 0.6))
       )) {
         if (SINGLE_TARGET.includes(m.target)) {
           // Aimed at the foe that hurts most; a status condition goes to one that has none yet, Encore to one that
           // has a move to repeat (a status move first), Taunt to one that has status moves left to lose.
-          const target = foes.filter(f => (!move.status || !f.status) && !shrugsOff(me, f, move)
+          // None of them at a foe the partner is about to knock out; a burn first at a physical attacker, paralysis at a faster foe.
+          const suits = (f: Sim) => Number(m.id === 'encore' ? encorable(f)
+            : move.status === 'brn' ? f.storedStats.atk > f.storedStats.spa
+              : move.status === 'par' && f.getActionSpeed() > me.getActionSpeed())
+          const target = foes.filter(f => (!move.status || !f.status) && !shrugsOff(me, f, move) && left(f) > 0
             && (m.id !== 'encore' || (f.lastMove && !f.volatiles.encore))
             && (m.id !== 'taunt' || (!f.volatiles.taunt && f.moves.some(id => battle.dex.moves.get(id).category === 'Status'))))
-            .sort((x, y) => (m.id === 'encore' ? Number(encorable(y)) - Number(encorable(x)) : 0) || bestDamage(battle, y, me) - bestDamage(battle, x, me))[0]
+            .sort((x, y) => suits(y) - suits(x) || bestDamage(battle, y, me) - bestDamage(battle, x, me))[0]
           if (mends) status = `move ${n} -${side.active.indexOf(ally!) + 1}`
           else if (target) status = `move ${n} ${loc(target)}`
         }

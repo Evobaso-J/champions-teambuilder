@@ -351,6 +351,25 @@ describe('playGame', () => {
     expect(faster('move 2')).toBeGreaterThan(0)
   })
 
+  it('aims a burn at the physical attacker and keeps Wide Guard for a foe with a spread move', () => {
+    const set = (species: string, ability: string, moves: string[]) =>
+      ({ name: species, species, item: '', ability, nature: 'Hardy', moves, level: 50, gender: '', evs: {}, ivs: {} })
+    const battle = new Battle({ formatid: 'championsdoubles' as ID, seed: '1,2,3,4' })
+    battle.setPlayer('p1', { name: 'a', team: [set('Rotom-Wash', 'Levitate', ['willowisp', 'wideguard', 'hydropump']), set('Incineroar', 'Blaze', ['flareblitz'])] as never })
+    battle.setPlayer('p2', { name: 'b', team: [set('Hydreigon', 'Levitate', ['dracometeor']), set('Garchomp', 'Rough Skin', ['dragonclaw'])] as never })
+    for (const side of battle.sides) {
+      side.active = side.pokemon.slice(0, 2)
+      for (const p of side.active) p.isActive = true
+    }
+    const rotom = battle.sides[0]!.pokemon[0]!
+    const request = { moves: rotom.moves.map(id => ({ id, target: battle.dex.moves.get(id).target as string })) }
+    const seen = new Set<string>()
+    for (let i = 0; i < 300; i++) seen.add(sim.pickMove(battle, battle.sides[0]!, rotom, request, new Map()))
+    expect(seen.has('move 1 2')).toBe(true)
+    expect(seen.has('move 1 1')).toBe(false)
+    expect(seen.has('move 2')).toBe(false)
+  })
+
   it('needs a move on every member', () => {
     expect(playable(STRONG)).toBe(true)
     expect(playable([{ ...STRONG[0]!, moves: [] }])).toBe(false)

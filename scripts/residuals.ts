@@ -11,7 +11,8 @@ interface Row { id: string, real: number, prediction: number }
 const tournaments: Tournament[] = JSON.parse(readFileSync(new URL('../.replays/tournaments.json', import.meta.url), 'utf8'))
 const sheets = new Map(tournaments.flatMap(t => t.standings.flatMap(s => (s.decklist?.length ? [[`${t.id}|${s.player}`, s.decklist] as const] : []))))
 const status = (team: Mon[]) => team.flatMap(m => m.attacks).filter(a => dex.moves.get(a).category === 'Status').length
-const has = (team: Mon[], ...names: string[]) => team.some(m => names.includes(m.name))
+/** By the start of the sheet's id, so every Tatsugiri form counts. */
+const has = (team: Mon[], id: string) => team.some(m => m.id.startsWith(id))
 const moves = (team: Mon[], ...names: string[]) => team.some(m => m.attacks.some(a => names.includes(a)))
 const redirects = (team: Mon[]) => moves(team, 'Follow Me', 'Rage Powder')
 
@@ -21,11 +22,11 @@ const groups: [string, (mine: Mon[], theirs: Mon[]) => boolean][] = [
   ['4 or more fewer status moves', (a, b) => status(b) - status(a) >= 4],
   ['against redirection', (_, b) => redirects(b)],
   ['with redirection', a => redirects(a)],
-  ['Rillaboom against redirection', (a, b) => has(a, 'Rillaboom') && redirects(b)],
-  ['Rillaboom against the others', (a, b) => has(a, 'Rillaboom') && !redirects(b)],
-  ['Regidrago with Indeedee-F', a => has(a, 'Regidrago') && has(a, 'Indeedee-F')],
-  ['Regidrago without Indeedee-F', a => has(a, 'Regidrago') && !has(a, 'Indeedee-F')],
-  ...['Gengar', 'Tatsugiri', 'Venusaur', 'Grimmsnarl', 'Sinistcha'].map(name => [name, (a: Mon[]) => has(a, name)] as [string, (mine: Mon[]) => boolean]),
+  ['Rillaboom against redirection', (a, b) => has(a, 'rillaboom') && redirects(b)],
+  ['Rillaboom against the others', (a, b) => has(a, 'rillaboom') && !redirects(b)],
+  ['Regidrago with Indeedee-F', a => has(a, 'regidrago') && has(a, 'indeedee-f')],
+  ['Regidrago without Indeedee-F', a => has(a, 'regidrago') && !has(a, 'indeedee-f')],
+  ...['Gengar', 'Tatsugiri', 'Venusaur', 'Grimmsnarl', 'Sinistcha'].map(name => [name, (a: Mon[]) => has(a, name.toLowerCase())] as [string, (mine: Mon[]) => boolean]),
   ['with Tailwind', a => moves(a, 'Tailwind')],
   ['with Trick Room', a => moves(a, 'Trick Room')],
   ['with Fake Out', a => moves(a, 'Fake Out')],

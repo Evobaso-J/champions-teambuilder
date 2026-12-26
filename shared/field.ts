@@ -17,7 +17,7 @@ export function mulberry32(seed: number) {
   }
 }
 
-/** Games against each opponent that are kept to watch: the first ones, so a run always keeps the same. */
+/** Games against each opponent that are kept to watch: those where the bot erred least, see `watchable` in shared/reasons.ts. */
 export const WATCHED = 10
 
 /** One game to play: which opponent, with which luck, from which seat. */

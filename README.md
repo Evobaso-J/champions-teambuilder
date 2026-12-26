@@ -153,6 +153,12 @@ whatever order the workers finish in.
   next to its win rate, so the win rate itself is shown as simulated.
   Mirror duels (`pnpm duel`) say which bot beats which, not which rates teams better: the planner wins
   85% of them against the model alone and is only this much better here.
+  The number of games counts for more than the bot's strength. On the same 981 matches the planner over
+  10 games reaches AUC 0.591 and Brier 0.253 (0.250 is always saying 50%); the bot on habits alone 0.562
+  and 0.266 over 10 games, 0.584 and 0.249 over 40, 0.597 and 0.245 over 100, 0.616 and 0.240 over 400,
+  where luck is 4% of the spread. Against the planner that is Brier -0.013 (95% -0.024 to -0.003) in
+  less time, so the site plays on habits alone, 100 or 400 games against each opponent. The planner with
+  every option beats the four-option one in 66.9% of 1000 duels and reaches 0.568.
 - Run `pnpm baseline` after `pnpm meta` or after any change to the bot.
 
 ## When the regulation changes

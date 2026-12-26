@@ -138,9 +138,10 @@ export type GuideMode = 'off' | 'candidates' | 'opponent' | 'on' | 'random' | 's
  */
 export const settings = {
   playbook: true,
-  // The four-option planner with the model's likeliest moves added: level with `all` in duels
-  // (50.7% of 300) at about half the time per game. `few` alone loses to `all` (36.7% of 300).
-  plan: { p1: 'few', p2: 'few' } as Record<'p1' | 'p2', 'none' | 'few' | 'all'>,
+  // The site plays on habits alone. The planner wins duels (`all` beats `few` in 66.9% of 1000), but a stronger bot
+  // does not call real matches better, and the games it costs do: on 981 tournament matches the habits over 400 games
+  // reach AUC 0.616 and Brier 0.240 in less time than `few` takes for 10 (0.591 and 0.253).
+  plan: { p1: 'none', p2: 'none' } as Record<'p1' | 'p2', 'none' | 'few' | 'all'>,
   policy: { p1: 'off', p2: 'off' } as Record<'p1' | 'p2', PolicyMode>,
   // `switch` is level with `candidates` in duels (50.2% of 1000, with the learned judge): kept because players do switch.
   guide: { p1: 'switch', p2: 'switch' } as Record<'p1' | 'p2', GuideMode>,

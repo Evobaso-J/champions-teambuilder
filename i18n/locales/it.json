@@ -80,7 +80,13 @@
     "set": "Set più comune",
     "perMember": "Contro ogni tuo",
     "takes": "Subisce",
-    "deals": "Infligge"
+    "deals": "Infligge",
+    "tune": "Prova natura e punti di {name}",
+    "tuneHint": "Nei dettagli, tocca un tuo Pokémon per cambiarne natura e punti statistica: griglia e danni seguono ogni modifica, e «era» ricorda il valore di prima. La modifica vale per il team. «Comune» è il danno con natura e punti più usati per quel Pokémon, se i tuoi sono diversi.",
+    "usual": "comune {range}",
+    "useUsual": "Usa la più comune: {nature}, {spread}",
+    "was": "era {range}",
+    "restore": "Ripristina natura e punti"
   },
   "types": {
     "intro": "Quanto danno subisce ogni Pokémon da ciascun tipo. Le immunità date dalle abilità sono incluse.",

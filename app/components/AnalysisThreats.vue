@@ -1,12 +1,43 @@
 <script setup lang="ts">
-import type { Hit } from '~~/shared/analysis'
-import { battleForme } from '~~/shared/dex'
+import { matchups as matchupsOf } from '~~/shared/analysis'
+import type { Hit, Matchup } from '~~/shared/analysis'
+import { STATS, battleForme, meta } from '~~/shared/dex'
+import type { Member } from '~~/shared/dex'
 import { THREATS } from '~~/shared/advice'
 import { SOLID, unanswered, withKo } from '~~/shared/problems'
 
 const { t } = useI18n()
 const team = useTeam()
-const { matchups } = useAnalysis()
+const { matchups: saved } = useAnalysis()
+
+type Spread = Pick<Member, 'nature' | 'sp'>
+const same = (m: Spread, to: Spread) => m.nature === to.nature && STATS.every(s => m.sp[s] === to.sp[s])
+/** The member whose spread is being tried, in the detail of the open threat. */
+const tuning = ref(-1)
+/** Spreads being tried, by the member's place: they are the team's only once saved. */
+const drafts = ref<(Member | undefined)[]>([])
+// A draft is a copy of its member: another Pokémon, item or ability in that place leaves nothing to try on.
+watch(() => team.value.map(m => m.species + m.item + m.ability).join(), () => {
+  drafts.value = []
+  tuning.value = -1
+})
+function tune(i: number) {
+  tuning.value = tuning.value === i ? -1 : i
+  drafts.value[i] ??= JSON.parse(JSON.stringify(team.value[i]))
+}
+const changed = (i: number) => !!drafts.value[i] && !same(drafts.value[i]!, team.value[i]!)
+/** The team with the spreads being tried, and its hits: what this screen shows. */
+const tried = computed(() => team.value.map((m, i) => (changed(i) ? { ...m, nature: drafts.value[i]!.nature, sp: drafts.value[i]!.sp } : m)))
+const matchups = computed(() => (team.value.some((_, i) => changed(i))
+  ? matchupsOf(tried.value, saved.value.map(row => row.threat))
+  : saved.value))
+const savedRows = computed(() => new Map(saved.value.map(row => [row.threat.name, row])))
+function apply(i: number, to: Spread) {
+  Object.assign(drafts.value[i]!, { nature: to.nature, sp: { ...to.sp } })
+}
+function save(i: number) {
+  Object.assign(team.value[i]!, { nature: drafts.value[i]!.nature, sp: { ...drafts.value[i]!.sp } })
+}
 
 const weak = computed(() => unanswered(matchups.value).length)
 const ko = computed(() => withKo(matchups.value).length)
@@ -22,6 +53,30 @@ const rows = computed(() => (sort.value === 'usage'
 const open = ref('')
 
 const SCALE = [0, 25, 50, 75, 100].map(max => ({ max, style: heat({ attacker: '', defender: '', move: '', min: 0, max }) }))
+/** For each member, the nature and points its Pokémon most often has, when the meta knows it. */
+const usual = computed(() => team.value.map((m) => {
+  const known = meta.pokemon.find(p => p.name === m.species)
+  return known && { nature: known.nature, sp: known.spread }
+}))
+/** The same hits, with every member on its most used spread: read only once a detail is open. */
+const usualRows = computed(() => new Map(matchupsOf(
+  team.value.map((m, i) => ({ ...m, ...usual.value[i] })),
+  matchups.value.map(row => row.threat),
+).map(row => [row.threat.name, row])))
+/** The hit the member's most used spread would take or deal, when the member has another one. */
+function usually(row: Matchup, side: 'incoming' | 'outgoing', i: number) {
+  const to = usual.value[i]
+  if (!to || same(tried.value[i]!, to)) return ''
+  const hit = usualRows.value.get(row.threat.name)?.[side][i]
+  return hit ? t('threats.usual', { range: rangeText(hit) }) : ''
+}
+/** The hit of the saved spread, when the one being tried changes it. */
+function was(row: Matchup, side: 'incoming' | 'outgoing', i: number) {
+  const old = savedRows.value.get(row.threat.name)?.[side][i]
+  const now = row[side][i]
+  return old && now && (old.min !== now.min || old.max !== now.max) ? t('threats.was', { range: rangeText(old) }) : ''
+}
+
 const answerTone = (hit: Hit | null) => ((hit?.max ?? 0) < SOLID ? 'text-error' : sure(hit) ? 'text-success' : '')
 </script>
 
@@ -219,22 +274,33 @@ const answerTone = (hit: Hit | null) => ((hit?.max ?? 0) < SOLID ? 'text-error' 
                     </tr>
                   </thead>
                   <tbody>
-                    <tr
+                    <template
                       v-for="(m, i) in team"
                       :key="i"
-                      class="border-t border-default"
                     >
+                    <tr class="border-t border-default">
                       <th
                         scope="row"
                         class="py-1"
                       >
-                        <span class="flex min-w-0 items-center gap-1">
+                        <button
+                          type="button"
+                          class="flex min-h-11 w-full min-w-0 items-center gap-1 text-left"
+                          :aria-expanded="tuning === i"
+                          :aria-label="t('threats.tune', { name: m.species })"
+                          @click="tune(i)"
+                        >
                           <PokemonSprite
                             :species="battleForme(m.species, m.item)"
                             class="size-5"
                           />
                           <span class="truncate text-xs font-semibold">{{ m.species }}</span>
-                        </span>
+                          <UIcon
+                            name="i-lucide-sliders-horizontal"
+                            class="size-3.5 shrink-0"
+                            :class="changed(i) ? 'text-primary' : 'text-muted'"
+                          />
+                        </button>
                       </th>
                       <td class="py-1 pl-2">
                         <template v-if="row.incoming[i]">
@@ -243,6 +309,8 @@ const answerTone = (hit: Hit | null) => ((hit?.max ?? 0) < SOLID ? 'text-error' 
                             class="whitespace-nowrap tabular-nums"
                             :class="sure(row.incoming[i]!) ? 'text-error' : ''"
                           >{{ rangeText(row.incoming[i]!) }}{{ sure(row.incoming[i]!) ? ` ${t('threats.ko')}` : '' }}</strong>
+                          <span class="block text-[11px] leading-[14px] text-toned">{{ was(row, 'incoming', i) }}</span>
+                          <span class="block text-[11px] leading-[14px] text-toned">{{ usually(row, 'incoming', i) }}</span>
                         </template>
                         <template v-else>
                           –
@@ -255,12 +323,63 @@ const answerTone = (hit: Hit | null) => ((hit?.max ?? 0) < SOLID ? 'text-error' 
                             class="whitespace-nowrap tabular-nums"
                             :class="answerTone(row.outgoing[i]!)"
                           >{{ rangeText(row.outgoing[i]!) }}</strong>
+                          <span class="block text-[11px] leading-[14px] text-toned">{{ was(row, 'outgoing', i) }}</span>
+                          <span class="block text-[11px] leading-[14px] text-toned">{{ usually(row, 'outgoing', i) }}</span>
                         </template>
                         <template v-else>
                           –
                         </template>
                       </td>
                     </tr>
+                    <tr v-if="tuning === i && drafts[i]">
+                      <td
+                        colspan="3"
+                        class="space-y-3 pb-3 pt-1"
+                      >
+                        <MemberSpread :member="drafts[i]!" />
+                        <UButton
+                          v-if="usual[i] && !same(drafts[i]!, usual[i]!)"
+                          color="neutral"
+                          variant="subtle"
+                          icon="i-lucide-users"
+                          block
+                          class="min-h-11 text-left"
+                          @click="apply(i, usual[i]!)"
+                        >
+                          {{ t('threats.useUsual', { nature: usual[i]!.nature, spread: spreadText(usual[i]!.sp, s => t(`stat.${s}`)) }) }}
+                        </UButton>
+                        <div
+                          v-if="changed(i)"
+                          class="grid grid-cols-2 gap-2"
+                        >
+                          <UButton
+                            color="neutral"
+                            variant="subtle"
+                            icon="i-lucide-undo-2"
+                            block
+                            class="min-h-11"
+                            @click="apply(i, m)"
+                          >
+                            {{ t('threats.discard') }}
+                          </UButton>
+                          <UButton
+                            icon="i-lucide-check"
+                            block
+                            class="min-h-11"
+                            @click="save(i)"
+                          >
+                            {{ t('threats.save') }}
+                          </UButton>
+                        </div>
+                        <p
+                          v-else
+                          class="text-xs text-toned"
+                        >
+                          {{ t('threats.saved') }}
+                        </p>
+                      </td>
+                    </tr>
+                    </template>
                   </tbody>
                 </table>
               </div>
@@ -286,6 +405,7 @@ const answerTone = (hit: Hit | null) => ((hit?.max ?? 0) < SOLID ? 'text-error' 
     <HowToRead>
       <p>{{ t('threats.legend') }}</p>
       <p>{{ t('threats.intro', { n: THREATS }) }}</p>
+      <p>{{ t('threats.tuneHint') }}</p>
     </HowToRead>
   </div>
 </template>

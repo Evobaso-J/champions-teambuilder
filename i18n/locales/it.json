@@ -80,7 +80,15 @@
     "set": "Set più comune",
     "perMember": "Contro ogni tuo",
     "takes": "Subisce",
-    "deals": "Infligge"
+    "deals": "Infligge",
+    "tune": "Prova natura e punti di {name}",
+    "tuneHint": "Nei dettagli, tocca un tuo Pokémon per provarne natura e punti statistica: griglia e danni seguono la prova, e «era» ricorda il danno della spread salvata. Il team cambia solo con «Salva». «Comune» è il danno con natura e punti più usati per quel Pokémon, se i tuoi sono diversi.",
+    "usual": "comune {range}",
+    "useUsual": "Usa la più comune: {nature}, {spread}",
+    "was": "era {range}",
+    "discard": "Annulla",
+    "save": "Salva nel team",
+    "saved": "Stai guardando la spread salvata nel team."
   },
   "types": {
     "intro": "Quanto danno subisce ogni Pokémon da ciascun tipo. Le immunità date dalle abilità sono incluse.",

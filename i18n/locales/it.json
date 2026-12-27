@@ -190,10 +190,8 @@
     "lost": "persa",
     "tied": "pari",
     "open": "Apri in Showdown",
-    "openHint": "Apre la partita animata nel visualizzatore di Showdown, in una nuova scheda. Serve la connessione.",
     "export": "Scarica",
     "exportN": "Scarica la partita {n}",
-    "exportHint": "Un file HTML nel formato dei replay di Showdown: aprilo nel browser per rivedere la partita animata. Serve la connessione.",
     "saved": "File salvato.",
     "failed": "Salvataggio non riuscito o annullato.",
     "blocked": "Il browser ha bloccato la nuova scheda: consenti i popup per questo sito, oppure scarica il file.",
@@ -219,6 +217,7 @@
     "lead1": "altre lead",
     "back": "Tutti i team",
     "against": "Partite contro",
+    "sets": "Set e spread",
     "ahead": "in vantaggio",
     "behind": "in svantaggio",
     "level": "in parità",
@@ -229,24 +228,7 @@
     "killer": "suoi KO, nelle sconfitte",
     "killerOf": "su {falls} caduti",
     "leads": "Lead più frequenti",
-    "ask": {
-      "opp": "Come leggere questo matchup",
-      "why": "Spiega: cosa pesa contro questo team",
-      "leads": "Spiega: le lead",
-      "deep": "Spiega: cosa fa l'approfondimento",
-      "best": "Spiega: i 4 da portare",
-      "watch": "Spiega: come sono scelte le partite"
-    },
-    "explain": {
-      "opp": "Pieno: partite vinte. Tratteggiato: perse. Tornei veri: quanto vale circa lì, perché il bot esagera i vantaggi, in un senso e nell'altro.",
-      "why": "Contato su tutte le {games} partite contro questo team, non solo sui replay. Di sei Pokémon ne scendono in campo quattro: li sceglie il bot, come li scelgono i giocatori. Qui compare solo chi sposta il win rate più di quanto farebbe la fortuna.",
-      "leads": "Le lead le sceglie il bot, come le scelgono i giocatori. Sono le più viste, non le peggiori. Sotto le {min} partite una lead non compare. Tacca: quanto vinci. Fascia grigia: margine d'errore. Linea: 50%.",
-      "deep": "Gioca solo contro questo team e fa due cose. Trova le lead e i quattro migliori da portare. Tiene le 10 partite giocate meglio con quella formazione, per vedere come si gioca il matchup.",
-      "best": "Trovati giocando circa {total} partite solo contro questo team. Tacca: quanto vinci. Fascia grigia: margine d'errore. Tratteggio: quanto vinci con i quattro scelti dal bot.",
-      "watch": "Le 10 partite giocate meglio con la formazione numero 1, prima le vinte. Sono scelte tra le {games} dell'ultimo giro: meno scelte che una persona non farebbe, e meno vita persa rispetto alla scelta migliore, giudicata un turno avanti."
-    },
-    "chipNote": "{points} punti, media avversario per avversario",
-    "bestNames": "{n}: lead {lead}, dietro {back}."
+    "chipNote": "{points} punti, media avversario per avversario"
   },
   "replay": {
     "you": "Tu",

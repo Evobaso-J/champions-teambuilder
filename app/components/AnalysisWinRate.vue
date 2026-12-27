@@ -4,7 +4,7 @@ import { battleForme } from '~~/shared/dex'
 import playbook from '~~/shared/playbook.json'
 import { field, margin, tally } from '~~/shared/field'
 import { SURE_PAIRS, killer, weights } from '~~/shared/reasons'
-import { GAMES, TOTAL } from '~~/shared/scout'
+import { TOTAL } from '~~/shared/scout'
 import { showdownReplay } from '~~/shared/replay'
 import type { Replay } from '~/composables/useSimulation'
 
@@ -49,6 +49,8 @@ function shown(w: ReturnType<typeof weights>[number]) {
 
 /** The opponent whose games are open, by its place in the field. */
 const watching = ref(-1)
+/** The open opponent's six sets, in a sheet. */
+const sets = ref(false)
 // A new run or a changed team empties the result: the opponent then has no row, and the list comes back.
 const opp = computed(() => rows.value.find(r => r.index === watching.value))
 /** The games kept to watch, the won ones first: they are there to show how the matchup is played. */
@@ -163,7 +165,7 @@ watch(() => state.value.games, (games) => {
     class="space-y-3"
   >
     <div>
-      <BlockHelp :label="t('winrate.ask.opp')">
+      <div class="flex min-h-11 items-center">
         <UButton
           color="neutral"
           variant="outline"
@@ -173,14 +175,16 @@ watch(() => state.value.games, (games) => {
         >
           {{ t('winrate.back') }}
         </UButton>
-        <template #help>
-          {{ opp.names }}. {{ t('winrate.explain.opp') }}
-        </template>
-      </BlockHelp>
+      </div>
       <h2 class="mt-1 text-xs font-medium text-toned">
         {{ t('winrate.against') }}
       </h2>
-      <div class="mt-1 flex gap-1">
+      <button
+        type="button"
+        class="mt-1 flex min-h-11 w-full items-center gap-1 rounded-lg text-left"
+        :aria-label="t('winrate.sets')"
+        @click="sets = true"
+      >
         <PokemonSprite
           v-for="m in field[opp.index]!.members"
           :key="m.species"
@@ -188,7 +192,48 @@ watch(() => state.value.games, (games) => {
           :name="m.species"
           class="size-10"
         />
-      </div>
+        <UIcon
+          name="i-lucide-list"
+          class="ml-auto size-5 shrink-0 text-toned"
+        />
+      </button>
+      <USlideover
+        v-model:open="sets"
+        side="bottom"
+        :title="t('winrate.sets')"
+        :description="opp.names"
+        :close="{ class: 'size-11 justify-center' }"
+        :ui="{ ...SHEET, description: 'sr-only' }"
+        @after:leave="refocusLater"
+      >
+        <template #body>
+          <ul class="divide-y divide-default">
+            <li
+              v-for="m in field[opp.index]!.members"
+              :key="m.species"
+              class="flex gap-2 py-1.5"
+            >
+              <PokemonSprite
+                :species="battleForme(m.species, m.item)"
+                :name="m.species"
+                class="size-10 shrink-0"
+              />
+              <div class="min-w-0 text-xs leading-[18px] text-toned">
+                <p>
+                  <b class="text-sm font-semibold text-default">{{ m.species }}</b> · <ItemSprite
+                    :item="m.item"
+                    class="size-5"
+                  /> {{ m.item || t('team.noItem') }}
+                </p>
+                <p>{{ m.ability }} · {{ m.nature }} · <span class="tabular-nums">{{ spreadText(m.sp, s => t(`stat.${s}`)) }}</span></p>
+                <p class="text-default">
+                  {{ m.moves.join(' · ') }}
+                </p>
+              </div>
+            </li>
+          </ul>
+        </template>
+      </USlideover>
       <p class="mt-2 flex flex-wrap items-baseline gap-x-2">
         <span
           class="text-[32px] font-bold leading-none tracking-tight tabular-nums"
@@ -223,14 +268,11 @@ watch(() => state.value.games, (games) => {
       v-if="why && (why.killer || why.weights.length)"
       class="rounded-lg border border-default px-3.5 pb-3 pt-1"
     >
-      <BlockHelp :label="t('winrate.ask.why')">
+      <div class="flex min-h-11 items-center">
         <h3 class="text-[15px] font-semibold">
           {{ t('winrate.why') }}
         </h3>
-        <template #help>
-          {{ [...why.weights.map(w => w.mine), ...(why.killer ? [why.killer.foe] : [])].join(', ') }}. {{ t('winrate.explain.why', { games: opp.games }) }}
-        </template>
-      </BlockHelp>
+      </div>
       <div class="space-y-2">
         <div
           v-if="why.weights.length"
@@ -304,22 +346,11 @@ watch(() => state.value.games, (games) => {
       v-if="leads && (leads.foe.length || leads.mine.length)"
       class="rounded-lg border border-default px-3.5 pb-3 pt-1"
     >
-      <BlockHelp :label="t('winrate.ask.leads')">
+      <div class="flex min-h-11 items-center">
         <h3 class="text-[15px] font-semibold">
           {{ t('winrate.leads') }}
         </h3>
-        <template #help>
-          <template
-            v-for="side in (['foe', 'mine'] as const)"
-            :key="side"
-          >
-            <template v-if="leads[side].length">
-              {{ t(`winrate.leads_${side}`) }}: {{ leads[side].map(l => l.names).join(', ') }}.
-            </template>
-          </template>
-          {{ t('winrate.explain.leads', { min: MIN_LEAD }) }}
-        </template>
-      </BlockHelp>
+      </div>
       <div class="space-y-2.5">
         <template
           v-for="side in (['foe', 'mine'] as const)"
@@ -410,9 +441,9 @@ watch(() => state.value.games, (games) => {
         </UButton>
       </div>
       <!-- The search is the same games every time: once found, there is nothing to run again. -->
-      <BlockHelp
+      <div
         v-else-if="!best"
-        :label="t('winrate.ask.deep')"
+        class="flex min-h-11 items-center"
       >
         <UButton
           icon="i-lucide-search"
@@ -423,23 +454,16 @@ watch(() => state.value.games, (games) => {
           {{ t('winrate.deepen') }}
           <span class="font-normal">· {{ t('winrate.played', { n: gamesText(TOTAL) }) }}</span>
         </UButton>
-        <template #help>
-          {{ t('winrate.explain.deep') }}
-        </template>
-      </BlockHelp>
+      </div>
     </template>
 
     <template v-if="best">
       <section class="rounded-lg border border-default px-3.5 pb-3 pt-1">
-        <BlockHelp :label="t('winrate.ask.best')">
+        <div class="flex min-h-11 items-center">
           <h3 class="text-[15px] font-semibold">
             {{ t('winrate.best') }}
           </h3>
-          <template #help>
-            {{ best.map((b, i) => t('winrate.bestNames', { n: i + 1, lead: b.lead.join(' + '), back: b.back.join(' + ') })).join(' ') }}
-            {{ t('winrate.explain.best', { total: gamesText(TOTAL) }) }}
-          </template>
-        </BlockHelp>
+        </div>
         <div class="space-y-2">
           <div
             aria-hidden="true"
@@ -511,14 +535,11 @@ watch(() => state.value.games, (games) => {
       </section>
 
       <section v-if="kept.length">
-        <BlockHelp :label="t('winrate.ask.watch')">
+        <div class="flex min-h-11 items-center">
           <h3 class="text-[15px] font-semibold">
             {{ t('winrate.watch') }}
           </h3>
-          <template #help>
-            {{ t('winrate.explain.watch', { games: GAMES[2] }) }} {{ t(canOpen ? 'winrate.openHint' : 'winrate.exportHint') }}
-          </template>
-        </BlockHelp>
+        </div>
         <!-- Two columns where a number, a result and two 44 px buttons fit side by side. -->
         <ul class="grid gap-1.5 min-[380px]:grid-cols-2">
           <li

@@ -182,6 +182,7 @@ watch(() => state.value.games, (games) => {
       <button
         type="button"
         class="mt-1 flex min-h-11 w-full items-center gap-1 rounded-lg text-left"
+        :aria-label="t('winrate.sets')"
         @click="sets = true"
       >
         <PokemonSprite
@@ -191,13 +192,10 @@ watch(() => state.value.games, (games) => {
           :name="m.species"
           class="size-10"
         />
-        <span class="ml-auto flex shrink-0 items-center gap-0.5 whitespace-nowrap text-[13px] font-medium text-toned">
-          {{ t('winrate.sets') }}
-          <UIcon
-            name="i-lucide-chevron-right"
-            class="size-4"
-          />
-        </span>
+        <UIcon
+          name="i-lucide-list"
+          class="ml-auto size-5 shrink-0 text-toned"
+        />
       </button>
       <USlideover
         v-model:open="sets"

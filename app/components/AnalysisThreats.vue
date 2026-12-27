@@ -8,7 +8,36 @@ import { SOLID, unanswered, withKo } from '~~/shared/problems'
 
 const { t } = useI18n()
 const team = useTeam()
-const { matchups } = useAnalysis()
+const { matchups: saved } = useAnalysis()
+
+type Spread = Pick<Member, 'nature' | 'sp'>
+const same = (m: Spread, to: Spread) => m.nature === to.nature && STATS.every(s => m.sp[s] === to.sp[s])
+/** The member whose spread is being tried, in the detail of the open threat. */
+const tuning = ref(-1)
+/** Spreads being tried, by the member's place: they are the team's only once saved. */
+const drafts = ref<(Member | undefined)[]>([])
+// A draft is a copy of its member: another Pokémon, item or ability in that place leaves nothing to try on.
+watch(() => team.value.map(m => m.species + m.item + m.ability).join(), () => {
+  drafts.value = []
+  tuning.value = -1
+})
+function tune(i: number) {
+  tuning.value = tuning.value === i ? -1 : i
+  drafts.value[i] ??= JSON.parse(JSON.stringify(team.value[i]))
+}
+const changed = (i: number) => !!drafts.value[i] && !same(drafts.value[i]!, team.value[i]!)
+/** The team with the spreads being tried, and its hits: what this screen shows. */
+const tried = computed(() => team.value.map((m, i) => (changed(i) ? { ...m, nature: drafts.value[i]!.nature, sp: drafts.value[i]!.sp } : m)))
+const matchups = computed(() => (team.value.some((_, i) => changed(i))
+  ? matchupsOf(tried.value, saved.value.map(row => row.threat))
+  : saved.value))
+const savedRows = computed(() => new Map(saved.value.map(row => [row.threat.name, row])))
+function apply(i: number, to: Spread) {
+  Object.assign(drafts.value[i]!, { nature: to.nature, sp: { ...to.sp } })
+}
+function save(i: number) {
+  Object.assign(team.value[i]!, { nature: drafts.value[i]!.nature, sp: { ...drafts.value[i]!.sp } })
+}
 
 const weak = computed(() => unanswered(matchups.value).length)
 const ko = computed(() => withKo(matchups.value).length)
@@ -24,27 +53,11 @@ const rows = computed(() => (sort.value === 'usage'
 const open = ref('')
 
 const SCALE = [0, 25, 50, 75, 100].map(max => ({ max, style: heat({ attacker: '', defender: '', move: '', min: 0, max }) }))
-/** The member whose spread is being tried, in the detail of the open threat. */
-const tuning = ref(-1)
-/** Team and hits as the screen found them: what a tried spread is compared with, and what it goes back to. */
-const snapshot = () => ({
-  team: JSON.parse(JSON.stringify(team.value)) as Member[],
-  rows: new Map(matchups.value.map(row => [row.threat.name, row])),
-})
-const base = shallowRef(snapshot())
-onActivated(() => { base.value = snapshot() })
-// Another Pokémon in a place has nothing to be compared with.
-watch(() => team.value.map(m => m.species).join(), () => {
-  base.value = snapshot()
-  tuning.value = -1
-})
-
 /** For each member, the nature and points its Pokémon most often has, when the meta knows it. */
 const usual = computed(() => team.value.map((m) => {
   const known = meta.pokemon.find(p => p.name === m.species)
   return known && { nature: known.nature, sp: known.spread }
 }))
-const same = (m: Member, to: Pick<Member, 'nature' | 'sp'>) => m.nature === to.nature && STATS.every(s => m.sp[s] === to.sp[s])
 /** The same hits, with every member on its most used spread: read only once a detail is open. */
 const usualRows = computed(() => new Map(matchupsOf(
   team.value.map((m, i) => ({ ...m, ...usual.value[i] })),
@@ -53,21 +66,16 @@ const usualRows = computed(() => new Map(matchupsOf(
 /** The hit the member's most used spread would take or deal, when the member has another one. */
 function usually(row: Matchup, side: 'incoming' | 'outgoing', i: number) {
   const to = usual.value[i]
-  if (!to || same(team.value[i]!, to)) return ''
+  if (!to || same(tried.value[i]!, to)) return ''
   const hit = usualRows.value.get(row.threat.name)?.[side][i]
   return hit ? t('threats.usual', { range: rangeText(hit) }) : ''
 }
-function apply(i: number, to: Pick<Member, 'nature' | 'sp'>) {
-  Object.assign(team.value[i]!, { nature: to.nature, sp: { ...to.sp } })
-}
-
-/** The hit as it was before the spread was touched, when it is another now. */
+/** The hit of the saved spread, when the one being tried changes it. */
 function was(row: Matchup, side: 'incoming' | 'outgoing', i: number) {
-  const old = base.value.rows.get(row.threat.name)?.[side][i]
+  const old = savedRows.value.get(row.threat.name)?.[side][i]
   const now = row[side][i]
   return old && now && (old.min !== now.min || old.max !== now.max) ? t('threats.was', { range: rangeText(old) }) : ''
 }
-const changed = (i: number) => !!base.value.team[i] && !same(team.value[i]!, base.value.team[i]!)
 
 const answerTone = (hit: Hit | null) => ((hit?.max ?? 0) < SOLID ? 'text-error' : sure(hit) ? 'text-success' : '')
 </script>
@@ -280,7 +288,7 @@ const answerTone = (hit: Hit | null) => ((hit?.max ?? 0) < SOLID ? 'text-error' 
                           class="flex min-h-11 w-full min-w-0 items-center gap-1 text-left"
                           :aria-expanded="tuning === i"
                           :aria-label="t('threats.tune', { name: m.species })"
-                          @click="tuning = tuning === i ? -1 : i"
+                          @click="tune(i)"
                         >
                           <PokemonSprite
                             :species="battleForme(m.species, m.item)"
@@ -323,14 +331,14 @@ const answerTone = (hit: Hit | null) => ((hit?.max ?? 0) < SOLID ? 'text-error' 
                         </template>
                       </td>
                     </tr>
-                    <tr v-if="tuning === i">
+                    <tr v-if="tuning === i && drafts[i]">
                       <td
                         colspan="3"
                         class="space-y-3 pb-3 pt-1"
                       >
-                        <MemberSpread :member="m" />
+                        <MemberSpread :member="drafts[i]!" />
                         <UButton
-                          v-if="usual[i] && !same(m, usual[i]!)"
+                          v-if="usual[i] && !same(drafts[i]!, usual[i]!)"
                           color="neutral"
                           variant="subtle"
                           icon="i-lucide-users"
@@ -340,17 +348,35 @@ const answerTone = (hit: Hit | null) => ((hit?.max ?? 0) < SOLID ? 'text-error' 
                         >
                           {{ t('threats.useUsual', { nature: usual[i]!.nature, spread: spreadText(usual[i]!.sp, s => t(`stat.${s}`)) }) }}
                         </UButton>
-                        <UButton
+                        <div
                           v-if="changed(i)"
-                          color="neutral"
-                          variant="subtle"
-                          icon="i-lucide-undo-2"
-                          block
-                          class="min-h-11"
-                          @click="apply(i, base.team[i]!)"
+                          class="grid grid-cols-2 gap-2"
                         >
-                          {{ t('threats.restore') }}
-                        </UButton>
+                          <UButton
+                            color="neutral"
+                            variant="subtle"
+                            icon="i-lucide-undo-2"
+                            block
+                            class="min-h-11"
+                            @click="apply(i, m)"
+                          >
+                            {{ t('threats.discard') }}
+                          </UButton>
+                          <UButton
+                            icon="i-lucide-check"
+                            block
+                            class="min-h-11"
+                            @click="save(i)"
+                          >
+                            {{ t('threats.save') }}
+                          </UButton>
+                        </div>
+                        <p
+                          v-else
+                          class="text-xs text-toned"
+                        >
+                          {{ t('threats.saved') }}
+                        </p>
                       </td>
                     </tr>
                     </template>

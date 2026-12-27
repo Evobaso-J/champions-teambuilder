@@ -49,6 +49,8 @@ function shown(w: ReturnType<typeof weights>[number]) {
 
 /** The opponent whose games are open, by its place in the field. */
 const watching = ref(-1)
+/** The open opponent's six sets, in a sheet. */
+const sets = ref(false)
 // A new run or a changed team empties the result: the opponent then has no row, and the list comes back.
 const opp = computed(() => rows.value.find(r => r.index === watching.value))
 /** The games kept to watch, the won ones first: they are there to show how the matchup is played. */
@@ -180,7 +182,11 @@ watch(() => state.value.games, (games) => {
       <h2 class="mt-1 text-xs font-medium text-toned">
         {{ t('winrate.against') }}
       </h2>
-      <div class="mt-1 flex gap-1">
+      <button
+        type="button"
+        class="mt-1 flex min-h-11 w-full items-center gap-1 rounded-lg text-left"
+        @click="sets = true"
+      >
         <PokemonSprite
           v-for="m in field[opp.index]!.members"
           :key="m.species"
@@ -188,7 +194,48 @@ watch(() => state.value.games, (games) => {
           :name="m.species"
           class="size-10"
         />
-      </div>
+        <span class="ml-auto flex shrink-0 items-center gap-0.5 whitespace-nowrap text-[13px] font-medium text-toned">
+          {{ t('winrate.sets') }}
+          <UIcon
+            name="i-lucide-chevron-right"
+            class="size-4"
+          />
+        </span>
+      </button>
+      <USlideover
+        v-model:open="sets"
+        side="bottom"
+        :title="t('winrate.sets')"
+        :description="opp.names"
+        :close="{ class: 'size-11 justify-center' }"
+        :ui="{ ...SHEET, description: 'sr-only' }"
+        @after:leave="refocusLater"
+      >
+        <template #body>
+          <ul class="divide-y divide-default">
+            <li
+              v-for="m in field[opp.index]!.members"
+              :key="m.species"
+              class="flex gap-2 py-1.5"
+            >
+              <PokemonSprite
+                :species="battleForme(m.species, m.item)"
+                :name="m.species"
+                class="size-10 shrink-0"
+              />
+              <div class="min-w-0 text-xs leading-[18px] text-toned">
+                <p>
+                  <b class="text-sm font-semibold text-default">{{ m.species }}</b> · {{ m.item || t('team.noItem') }}
+                </p>
+                <p>{{ m.ability }} · {{ m.nature }} · <span class="tabular-nums">{{ spreadText(m.sp, s => t(`stat.${s}`)) }}</span></p>
+                <p class="text-default">
+                  {{ m.moves.join(' · ') }}
+                </p>
+              </div>
+            </li>
+          </ul>
+        </template>
+      </USlideover>
       <p class="mt-2 flex flex-wrap items-baseline gap-x-2">
         <span
           class="text-[32px] font-bold leading-none tracking-tight tabular-nums"

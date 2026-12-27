@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { matchups, roles, speeds, statsOf, typeChart } from './analysis'
+import { matchups, modifiedSpeed, roles, speeds, statsOf, typeChart } from './analysis'
 import { advicePrompt } from './advice'
 import { battleForme, illegalMoves, legalAbilities, legalMoves, meta } from './dex'
 import { parseTeam } from './team'
@@ -109,5 +109,28 @@ describe('analysis', () => {
     expect(rows.map(r => r.speed)).toEqual([...rows.map(r => r.speed)].sort((a, b) => b - a))
     // Rillaboom: base 85 Speed, and the ladder's top spread puts 2 points there with a neutral nature.
     expect(rows.find(r => r.name === 'Rillaboom')?.speed).toBe(85 + meta.pokemon.find(p => p.name === 'Rillaboom')!.spread.spe + 20)
+  })
+
+  it('lists the formes behind a speed: the Mega of a held stone, the Megas a threat uses', () => {
+    const mine = parseTeam('Gengar @ Gengarite\nTimid Nature\nEVs: 32 Spe').members
+    const raichu = meta.pokemon.find(p => p.name === 'Raichu')!
+    const rows = speeds([...mine, ...parseTeam('Charizard').members], [raichu])
+    expect(rows.find(r => r.name === 'Gengar')).toMatchObject({ forme: 'Gengar-Mega', speed: 200, nature: 'Timid', points: 32 })
+    expect(rows.find(r => r.name === 'Gengar')!.forms.map(f => [f.forme, f.speed])).toEqual([['Gengar', 178], ['Gengar-Mega', 200]])
+    // No stone, no Mega: the set decides.
+    expect(rows.find(r => r.name === 'Charizard')!.forms).toHaveLength(1)
+    const threat = rows.find(r => !r.mine)!
+    expect(threat.share).toBe(raichu.spreadShare)
+    expect(threat.forms.map(f => f.forme)).toEqual(['Raichu', ...raichu.items.filter(i => /nite/.test(i.name)).map(i => `Raichu-Mega-${i.name.at(-1)}`).sort()])
+    expect(threat.forms.slice(1).every(f => f.pct! > 0)).toBe(true)
+  })
+
+  it('applies stages, then Tailwind, rounding down', () => {
+    expect(modifiedSpeed(169, 0, false)).toBe(169)
+    expect(modifiedSpeed(169, 1, false)).toBe(253)
+    expect(modifiedSpeed(169, -1, false)).toBe(112)
+    expect(modifiedSpeed(169, -1, true)).toBe(224)
+    expect(modifiedSpeed(100, 6, false)).toBe(400)
+    expect(modifiedSpeed(100, -6, false)).toBe(25)
   })
 })

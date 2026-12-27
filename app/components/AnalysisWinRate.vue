@@ -4,7 +4,7 @@ import { battleForme } from '~~/shared/dex'
 import playbook from '~~/shared/playbook.json'
 import { field, margin, tally } from '~~/shared/field'
 import { SURE_PAIRS, killer, weights } from '~~/shared/reasons'
-import { GAMES, TOTAL } from '~~/shared/scout'
+import { TOTAL } from '~~/shared/scout'
 import { showdownReplay } from '~~/shared/replay'
 import type { Replay } from '~/composables/useSimulation'
 
@@ -165,7 +165,7 @@ watch(() => state.value.games, (games) => {
     class="space-y-3"
   >
     <div>
-      <BlockHelp :label="t('winrate.ask.opp')">
+      <div class="flex min-h-11 items-center">
         <UButton
           color="neutral"
           variant="outline"
@@ -175,10 +175,7 @@ watch(() => state.value.games, (games) => {
         >
           {{ t('winrate.back') }}
         </UButton>
-        <template #help>
-          {{ opp.names }}. {{ t('winrate.explain.opp') }}
-        </template>
-      </BlockHelp>
+      </div>
       <h2 class="mt-1 text-xs font-medium text-toned">
         {{ t('winrate.against') }}
       </h2>
@@ -270,14 +267,11 @@ watch(() => state.value.games, (games) => {
       v-if="why && (why.killer || why.weights.length)"
       class="rounded-lg border border-default px-3.5 pb-3 pt-1"
     >
-      <BlockHelp :label="t('winrate.ask.why')">
+      <div class="flex min-h-11 items-center">
         <h3 class="text-[15px] font-semibold">
           {{ t('winrate.why') }}
         </h3>
-        <template #help>
-          {{ [...why.weights.map(w => w.mine), ...(why.killer ? [why.killer.foe] : [])].join(', ') }}. {{ t('winrate.explain.why', { games: opp.games }) }}
-        </template>
-      </BlockHelp>
+      </div>
       <div class="space-y-2">
         <div
           v-if="why.weights.length"
@@ -351,22 +345,11 @@ watch(() => state.value.games, (games) => {
       v-if="leads && (leads.foe.length || leads.mine.length)"
       class="rounded-lg border border-default px-3.5 pb-3 pt-1"
     >
-      <BlockHelp :label="t('winrate.ask.leads')">
+      <div class="flex min-h-11 items-center">
         <h3 class="text-[15px] font-semibold">
           {{ t('winrate.leads') }}
         </h3>
-        <template #help>
-          <template
-            v-for="side in (['foe', 'mine'] as const)"
-            :key="side"
-          >
-            <template v-if="leads[side].length">
-              {{ t(`winrate.leads_${side}`) }}: {{ leads[side].map(l => l.names).join(', ') }}.
-            </template>
-          </template>
-          {{ t('winrate.explain.leads', { min: MIN_LEAD }) }}
-        </template>
-      </BlockHelp>
+      </div>
       <div class="space-y-2.5">
         <template
           v-for="side in (['foe', 'mine'] as const)"
@@ -457,9 +440,9 @@ watch(() => state.value.games, (games) => {
         </UButton>
       </div>
       <!-- The search is the same games every time: once found, there is nothing to run again. -->
-      <BlockHelp
+      <div
         v-else-if="!best"
-        :label="t('winrate.ask.deep')"
+        class="flex min-h-11 items-center"
       >
         <UButton
           icon="i-lucide-search"
@@ -470,23 +453,16 @@ watch(() => state.value.games, (games) => {
           {{ t('winrate.deepen') }}
           <span class="font-normal">· {{ t('winrate.played', { n: gamesText(TOTAL) }) }}</span>
         </UButton>
-        <template #help>
-          {{ t('winrate.explain.deep') }}
-        </template>
-      </BlockHelp>
+      </div>
     </template>
 
     <template v-if="best">
       <section class="rounded-lg border border-default px-3.5 pb-3 pt-1">
-        <BlockHelp :label="t('winrate.ask.best')">
+        <div class="flex min-h-11 items-center">
           <h3 class="text-[15px] font-semibold">
             {{ t('winrate.best') }}
           </h3>
-          <template #help>
-            {{ best.map((b, i) => t('winrate.bestNames', { n: i + 1, lead: b.lead.join(' + '), back: b.back.join(' + ') })).join(' ') }}
-            {{ t('winrate.explain.best', { total: gamesText(TOTAL) }) }}
-          </template>
-        </BlockHelp>
+        </div>
         <div class="space-y-2">
           <div
             aria-hidden="true"
@@ -558,14 +534,11 @@ watch(() => state.value.games, (games) => {
       </section>
 
       <section v-if="kept.length">
-        <BlockHelp :label="t('winrate.ask.watch')">
+        <div class="flex min-h-11 items-center">
           <h3 class="text-[15px] font-semibold">
             {{ t('winrate.watch') }}
           </h3>
-          <template #help>
-            {{ t('winrate.explain.watch', { games: GAMES[2] }) }} {{ t(canOpen ? 'winrate.openHint' : 'winrate.exportHint') }}
-          </template>
-        </BlockHelp>
+        </div>
         <!-- Two columns where a number, a result and two 44 px buttons fit side by side. -->
         <ul class="grid gap-1.5 min-[380px]:grid-cols-2">
           <li

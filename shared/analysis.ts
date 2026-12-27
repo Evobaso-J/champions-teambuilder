@@ -1,6 +1,6 @@
 import { Field, Move, Pokemon, calculate, toID } from '@smogon/calc'
 import type { StatsTable } from '@smogon/calc'
-import { TYPES, battleForme, gen, typesOf } from './dex'
+import { TYPES, battleForme, gen, megaStones, typesOf } from './dex'
 import type { Member, Threat } from './dex'
 
 type Weather = 'Sun' | 'Rain' | 'Sand' | 'Snow'
@@ -148,11 +148,40 @@ export function matchups(team: Member[], threats: Threat[]): Matchup[] {
 // --- Speed -----------------------------------------------------------------
 
 export interface SpeedRow { name: string, mine: boolean, speed: number }
+/** A forme the Pokémon can fight in. `pct` is the share of sets with that Mega's stone. */
+export interface SpeedForm { forme: string, speed: number, pct?: number }
+/** A row with the set behind its speed. `share` is how many sets use the threat's spread, in %. */
+export interface SpeedLine extends SpeedRow { forme: string, forms: SpeedForm[], nature: string, points: number, share?: number }
+
+function speedLine(m: Member, threat?: Threat): SpeedLine {
+  const forme = battleForme(m.species, m.item)
+  const megas = megaStones(m.species).flatMap((stone) => {
+    const pct = threat?.items.find(i => i.name === stone.item)?.pct
+    // A member's stone decides its Mega; a threat has the Megas its sets carry.
+    if (threat ? !pct : stone.forme !== forme) return []
+    return [{ forme: stone.forme, speed: statsOf({ ...m, item: stone.item }).spe, ...(threat && { pct }) }]
+  })
+  const forms: SpeedForm[] = [{ forme: m.species, speed: statsOf({ ...m, item: '' }).spe }, ...megas]
+  return {
+    name: m.species,
+    mine: !threat,
+    forme,
+    forms,
+    speed: forms.find(f => f.forme === forme)!.speed,
+    nature: m.nature,
+    points: m.sp.spe,
+    ...(threat && { share: threat.spreadShare }),
+  }
+}
 
 /** Team speeds next to each threat's speed with its most common build. */
-export function speeds(team: Member[], threats: Threat[]): SpeedRow[] {
-  return [
-    ...team.map(m => ({ name: m.species, mine: true, speed: statsOf(m).spe })),
-    ...threats.map(t => ({ name: t.name, mine: false, speed: statsOf(threatMember(t)).spe })),
-  ].sort((a, b) => b.speed - a.speed)
+export function speeds(team: Member[], threats: Threat[]): SpeedLine[] {
+  return [...team.map(m => speedLine(m)), ...threats.map(t => speedLine(threatMember(t), t))]
+    .sort((a, b) => b.speed - a.speed)
+}
+
+/** Speed after stat stages and Tailwind, rounded down at each step as the game does. */
+export function modifiedSpeed(speed: number, stage: number, tailwind: boolean): number {
+  const staged = Math.floor(speed * (stage >= 0 ? (2 + stage) / 2 : 2 / (2 - stage)))
+  return tailwind ? staged * 2 : staged
 }

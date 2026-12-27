@@ -92,6 +92,14 @@ export function battleForme(species: string, item: string): string {
   return gen.items.get(toID(item))?.megaStone?.[species as never] ?? species
 }
 
+/** The Megas a species can become, each with the stone that makes it. */
+export function megaStones(species: string): { item: string, forme: string }[] {
+  return [...gen.items].flatMap((i) => {
+    const forme = i.megaStone?.[species as never]
+    return forme ? [{ item: i.name, forme }] : []
+  })
+}
+
 export function typesOf(species: string): string[] {
   return [...(gen.species.get(toID(species))?.types ?? [])]
 }

@@ -220,7 +220,10 @@ watch(() => state.value.games, (games) => {
               />
               <div class="min-w-0 text-xs leading-[18px] text-toned">
                 <p>
-                  <b class="text-sm font-semibold text-default">{{ m.species }}</b> · {{ m.item || t('team.noItem') }}
+                  <b class="text-sm font-semibold text-default">{{ m.species }}</b> · <ItemSprite
+                    :item="m.item"
+                    class="size-5"
+                  /> {{ m.item || t('team.noItem') }}
                 </p>
                 <p>{{ m.ability }} · {{ m.nature }} · <span class="tabular-nums">{{ spreadText(m.sp, s => t(`stat.${s}`)) }}</span></p>
                 <p class="text-default">

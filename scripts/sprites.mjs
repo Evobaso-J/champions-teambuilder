@@ -1,5 +1,6 @@
 // Downloads one sprite per Champions Pokémon from Pokémon Showdown into .sprites/,
 // named by the Pokémon's id (`toID(name)`). scripts/sprite-sheet.py then joins them into one image.
+// Also downloads Showdown's sheet of item icons, and where each Champions item sits on it.
 // Usage: pnpm sprites
 import { mkdirSync, writeFileSync } from 'node:fs'
 import calc from '@smogon/calc'
@@ -28,4 +29,10 @@ await Promise.all(Array.from({ length: 6 }, async () => {
   }
 }))
 writeFileSync(new URL('names.json', out), JSON.stringify(names))
+
+const icons = await fetch('https://play.pokemonshowdown.com/sprites/itemicons-sheet.png')
+if (!icons.ok) throw new Error(`item icons: ${icons.status}`)
+writeFileSync(new URL('items.png', out), Buffer.from(await icons.arrayBuffer()))
+writeFileSync(new URL('items.json', out), JSON.stringify(Object.fromEntries(
+  [...calc.Generations.get(0).items].map(i => [calc.toID(i.name), dex.items.get(i.name).spritenum]))))
 console.log(`missing ${missing.length}: ${missing.join(', ')}`)

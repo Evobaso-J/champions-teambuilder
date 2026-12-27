@@ -260,7 +260,10 @@ function confirmImport() {
                   {{ t('form.item') }}
                 </dt>
                 <dd class="font-medium">
-                  {{ tiles[open]!.m.item || t('team.noItem') }}
+                  <ItemSprite
+                    :item="tiles[open]!.m.item"
+                    class="size-5"
+                  /> {{ tiles[open]!.m.item || t('team.noItem') }}
                 </dd>
                 <dt class="text-muted">
                   {{ t('form.ability') }}

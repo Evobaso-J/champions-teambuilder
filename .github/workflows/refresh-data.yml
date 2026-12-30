@@ -36,7 +36,7 @@ jobs:
 
       - name: Commit the new data
         run: |
-          git add shared/meta.json shared/teams.json
+          git add shared/meta.json shared/teams.json shared/spreads.json
           if git diff --cached --quiet; then
             echo "Data unchanged."
             exit 0

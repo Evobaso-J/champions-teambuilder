@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { matchups, modifiedSpeed, roles, speeds, statsOf, typeChart } from './analysis'
+import { matchups, modifiedSpeed, pickedSpeed, roles, speeds, statsOf, typeChart } from './analysis'
 import { advicePrompt } from './advice'
-import { battleForme, illegalMoves, legalAbilities, legalMoves, meta } from './dex'
+import { battleForme, emptyMember, illegalMoves, legalAbilities, legalMoves, meta, usualSpeed } from './dex'
 import { parseTeam } from './team'
 
 const PASTE = `Torkoal @ Choice Specs
@@ -121,8 +121,28 @@ describe('analysis', () => {
     expect(rows.find(r => r.name === 'Charizard')!.forms).toHaveLength(1)
     const threat = rows.find(r => !r.mine)!
     expect(threat.share).toBe(raichu.spreadShare)
-    expect(threat.forms.map(f => f.forme)).toEqual(['Raichu', ...raichu.items.filter(i => /nite/.test(i.name)).map(i => `Raichu-Mega-${i.name.at(-1)}`).sort()])
-    expect(threat.forms.slice(1).every(f => f.pct! > 0)).toBe(true)
+    expect(threat.forms.map(f => f.forme)).toEqual(['Raichu', 'Raichu-Mega-X', 'Raichu-Mega-Y'])
+  })
+
+  it('offers both Megas of a species that has two, whichever stone is held or listed', () => {
+    const formes = (row?: { forms: { forme: string }[] }) => row!.forms.map(f => f.forme)
+    const both = ['Garchomp', 'Garchomp-Mega', 'Garchomp-Mega-Z']
+    const [mine] = speeds(parseTeam('Garchomp @ Garchompite Z\nJolly Nature').members, [])
+    expect(mine!.forme).toBe('Garchomp-Mega-Z')
+    expect(formes(mine)).toEqual(both)
+    const garchomp = { ...meta.pokemon.find(p => p.name === 'Garchomp')!, items: [{ name: 'Garchompite Z', pct: 33 }] }
+    const [threat] = speeds([], [garchomp])
+    expect(formes(threat)).toEqual(both)
+    expect(threat!.forms.map(f => f.pct)).toEqual([undefined, undefined, 33])
+    // A picked Pokémon has its Megas to try even without a stone.
+    expect(formes(pickedSpeed(emptyMember('Garchomp')))).toEqual(both)
+  })
+
+  it('knows the usual speed of Pokémon in and out of the meta, and says when it does not', () => {
+    const top = meta.pokemon[0]!
+    expect(usualSpeed(top.name)).toEqual({ nature: top.nature, spe: top.spread.spe, share: top.spreadShare })
+    expect(usualSpeed('Aerodactyl')).toMatchObject({ nature: 'Jolly', spe: 32 })
+    expect(usualSpeed('Missingno')).toBeUndefined()
   })
 
   it('applies stages, then Tailwind, rounding down', () => {

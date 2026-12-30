@@ -6,7 +6,7 @@ import { NATURES, SP_MAX, SP_TOTAL, STATS, gen } from '~~/shared/dex'
 import type { Member } from '~~/shared/dex'
 
 /** A member's spread: its nature and its stat points. The form has it, and so has a threat's detail, to try a spread against it. */
-const props = defineProps<{ member: Member }>()
+const props = defineProps<{ member: Member, /** Only the nature and the Speed points: the rest of the spread is not known or does not matter. */ speedOnly?: boolean }>()
 const { t } = useI18n()
 
 // Edits go straight to the team, so the analysis on show follows every change.
@@ -48,6 +48,7 @@ const picker = { base: 'min-h-11', item: 'min-h-11' }
       <legend class="flex w-full items-center justify-between text-sm font-medium">
         {{ t('form.points') }}
         <UBadge
+          v-if="!speedOnly"
           :color="left < 0 ? 'error' : left === 0 ? 'neutral' : 'primary'"
           variant="subtle"
           aria-live="polite"
@@ -56,7 +57,7 @@ const picker = { base: 'min-h-11', item: 'min-h-11' }
         </UBadge>
       </legend>
       <div
-        v-for="s in STATS"
+        v-for="s in (speedOnly ? ['spe' as const] : STATS)"
         :key="s"
         class="grid grid-cols-[3.25rem_2.75rem_minmax(0,1fr)_2.75rem_1.75rem] items-center gap-2"
       >

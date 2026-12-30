@@ -10,7 +10,7 @@ Built on Nuxt 4, Nuxt UI 4 and Tailwind 4. Analysis runs in the browser with `@s
 ```bash
 pnpm dev        # dev server
 pnpm test run   # tests
-pnpm meta       # refresh shared/meta.json and shared/teams.json from Pikalytics
+pnpm meta       # refresh shared/meta.json, shared/teams.json and shared/spreads.json from Pikalytics
 pnpm replays    # cache public Showdown replays in .replays/ (--bo3: best-of-three only)
 pnpm replays:unpack  # or start from the 22,000 replays and 10 tournaments kept in data/replays.tar.gz (players' names replaced by numbers)
 pnpm replays:pack    # rebuild that archive from a full .replays/

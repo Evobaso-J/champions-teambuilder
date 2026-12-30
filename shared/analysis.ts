@@ -153,14 +153,15 @@ export interface SpeedForm { forme: string, speed: number, pct?: number }
 /** A row with the set behind its speed. `share` is how many sets use the threat's spread, in %. */
 export interface SpeedLine extends SpeedRow { forme: string, forms: SpeedForm[], nature: string, points: number, share?: number }
 
+const megaForm = (m: Member, { item, forme, pct }: { item: string, forme: string, pct?: number }): SpeedForm =>
+  ({ forme, speed: statsOf({ ...m, item }).spe, ...(pct && { pct }) })
+
 function speedLine(m: Member, threat?: Threat): SpeedLine {
   const forme = battleForme(m.species, m.item)
-  const megas = megaStones(m.species).flatMap((stone) => {
-    const pct = threat?.items.find(i => i.name === stone.item)?.pct
-    // A member's stone decides its Mega; a threat has the Megas its sets carry.
-    if (threat ? !pct : stone.forme !== forme) return []
-    return [{ forme: stone.forme, speed: statsOf({ ...m, item: stone.item }).spe, ...(threat && { pct }) }]
-  })
+  const stones = megaStones(m.species).map(stone => ({ ...stone, pct: threat?.items.find(i => i.name === stone.item)?.pct }))
+  // One that Mega Evolves has every Mega of its species: the data lists a threat's top items only, and a held stone can be swapped.
+  const evolves = threat ? stones.some(s => s.pct) : forme !== m.species
+  const megas = evolves ? stones.map(s => megaForm(m, s)) : []
   const forms: SpeedForm[] = [{ forme: m.species, speed: statsOf({ ...m, item: '' }).spe }, ...megas]
   return {
     name: m.species,
@@ -178,6 +179,12 @@ function speedLine(m: Member, threat?: Threat): SpeedLine {
 export function speeds(team: Member[], threats: Threat[]): SpeedLine[] {
   return [...team.map(m => speedLine(m)), ...threats.map(t => speedLine(threatMember(t), t))]
     .sort((a, b) => b.speed - a.speed)
+}
+
+/** The speed of a Pokémon picked to compare with the team, on the threats' side: any Mega it has is one to try. */
+export function pickedSpeed(m: Member): SpeedLine {
+  const line = speedLine(m)
+  return { ...line, mine: false, forms: [line.forms[0]!, ...megaStones(m.species).map(s => megaForm(m, s))] }
 }
 
 /** Speed after stat stages and Tailwind, rounded down at each step as the game does. */

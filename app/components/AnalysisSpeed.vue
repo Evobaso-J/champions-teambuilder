@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { modifiedSpeed } from '~~/shared/analysis'
+import { modifiedSpeed, pickedSpeed } from '~~/shared/analysis'
 import type { SpeedLine } from '~~/shared/analysis'
+import { SPECIES, SP_MAX, emptyMember, emptySp, meta, usualSpeed } from '~~/shared/dex'
+import type { Member, UsualSpeed } from '~~/shared/dex'
 
 type Side = 'mine' | 'foe'
 
@@ -13,6 +15,47 @@ const sideStage = reactive<Record<Side, number>>({ mine: 0, foe: 0 })
 const stages = ref<Record<string, number>>({})
 const formes = ref<Record<string, string>>({})
 const open = ref('')
+
+/** Pokémon the player added to compare, with the spread they have now and their most common one, if known. */
+interface Pick { key: string, member: Member, usual?: UsualSpeed }
+const picks = ref<Pick[]>([])
+let added = 0
+function add(species: string) {
+  const usual = usualSpeed(species)
+  // On the threats' side, so its key starts like theirs; the number lets the same Pokémon in twice, with two spreads.
+  const key = `false#${added++}`
+  picks.value.push({
+    key,
+    usual,
+    member: {
+      ...emptyMember(species),
+      item: meta.pokemon.find(p => p.name === species)?.items[0]?.name ?? '',
+      nature: usual?.nature ?? 'Hardy',
+      sp: { ...emptySp(), spe: usual?.spe ?? SP_MAX },
+    },
+  })
+  open.value = key
+  // Once the picker has faded out (100 ms) and handed focus back, which scrolls up to it: the new row may be far down the ladder.
+  setTimeout(() => {
+    const detail = document.getElementById(`speed-${key}`)
+    detail?.parentElement?.querySelector('button')?.focus({ preventScroll: true })
+    detail?.scrollIntoView({ block: 'center' })
+  }, 250)
+}
+function remove(key: string) {
+  picks.value = picks.value.filter(p => p.key !== key)
+  stages.value = Object.fromEntries(Object.entries(stages.value).filter(([k]) => k !== key))
+  formes.value = Object.fromEntries(Object.entries(formes.value).filter(([k]) => k !== key))
+  refocusLater()
+}
+/** Whose spread a row has: the player's, the most common one, or one chosen here. */
+function source(row: SpeedLine, pick?: Pick) {
+  if (!pick) return row.share === undefined ? t('speed.yourSet') : t('speed.mostUsed', { n: row.share })
+  const { usual, member } = pick
+  if (!usual) return t('speed.unknownSet')
+  if (usual.nature !== member.nature || usual.spe !== member.sp.spe) return t('speed.chosenSet')
+  return usual.share ? t('speed.mostUsed', { n: usual.share }) : t('speed.mostUsedSet')
+}
 
 const SIDES: Side[] = ['foe', 'mine']
 /** Screen pixels per point of speed between two rows, up to a ceiling: Tailwind doubles the distances. */
@@ -51,8 +94,12 @@ function reset() {
 }
 
 const ladder = computed(() => {
-  const rows = speeds.value.map((row) => {
-    const key = keyOf(row)
+  const lines: (SpeedLine & { key: string, pick?: Pick })[] = [
+    ...speeds.value.map(row => ({ ...row, key: keyOf(row) })),
+    ...picks.value.map(pick => ({ ...pickedSpeed(pick.member), key: pick.key, pick })),
+  ]
+  const rows = lines.map((row) => {
+    const { key } = row
     const side = sideOf(row.mine)
     const form = row.forms.find(f => f.forme === formes.value[key]) ?? row.forms.find(f => f.forme === row.forme)!
     const stage = stages.value[key] ?? sideStage[side]
@@ -83,11 +130,12 @@ const ladder = computed(() => {
   })
 })
 
-const threats = computed(() => ladder.value.filter(r => !r.mine).length)
+/** The meta's threats only: an added Pokémon is there to compare, not to count. */
+const threats = computed(() => ladder.value.filter(r => !r.mine && !r.pick).length)
 /** Threats that move before every member, whichever way the order runs. */
 const faster = computed(() => {
   const top = ladder.value.find(r => r.mine)
-  return top ? ladder.value.filter(r => !r.mine && (trickRoom.value ? r.now < top.now : r.now > top.now)).length : 0
+  return top ? ladder.value.filter(r => !r.mine && !r.pick && (trickRoom.value ? r.now < top.now : r.now > top.now)).length : 0
 })
 </script>
 
@@ -150,6 +198,20 @@ const faster = computed(() => {
       </label>
     </section>
 
+    <USelectMenu
+      model-value=""
+      :items="SPECIES"
+      :search-input="{ placeholder: t('form.search') }"
+      :placeholder="t('speed.add')"
+      :aria-label="t('speed.add')"
+      icon="i-lucide-plus"
+      :ui="{ base: 'min-h-11', item: 'min-h-11' }"
+      size="xl"
+      virtualize
+      class="w-full"
+      @update:model-value="$event && add($event)"
+    />
+
     <div
       aria-hidden="true"
       class="grid grid-cols-[minmax(0,1fr)_2.75rem_minmax(0,1fr)] gap-1.5 text-xs font-semibold"
@@ -209,7 +271,7 @@ const faster = computed(() => {
                 >
                   <span
                     class="truncate font-semibold"
-                    :class="{ 'rounded-md bg-primary px-2 py-px text-inverted': row.mine }"
+                    :class="{ 'rounded-md bg-primary px-2 py-px text-inverted': row.mine, 'rounded-md border border-inverted px-1.5': row.pick }"
                   >{{ row.name }}</span>
                   <!-- The column says whose it is; a screen reader has no column. -->
                   <span
@@ -242,7 +304,7 @@ const faster = computed(() => {
               <h3 class="text-sm font-bold">
                 {{ row.name }}
               </h3>
-              <span class="text-xs text-toned">{{ row.share === undefined ? t('speed.yourSet') : t('speed.mostUsed', { n: row.share }) }}</span>
+              <span class="text-xs text-toned">{{ source(row, row.pick) }}</span>
             </div>
             <div v-if="row.forms.length > 1">
               <p class="mb-1 text-xs font-bold">
@@ -274,6 +336,22 @@ const faster = computed(() => {
             <p class="border-t border-default pt-2 text-xs tabular-nums text-toned">
               {{ row.steps }}
             </p>
+            <template v-if="row.pick">
+              <MemberSpread
+                :member="row.pick.member"
+                speed-only
+              />
+              <UButton
+                color="neutral"
+                variant="subtle"
+                icon="i-lucide-x"
+                block
+                class="min-h-11"
+                @click="remove(row.key)"
+              >
+                {{ t('speed.remove') }}
+              </UButton>
+            </template>
           </div>
         </li>
       </ol>

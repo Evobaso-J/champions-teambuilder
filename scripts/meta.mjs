@@ -2,7 +2,8 @@
 // (https://www.pikalytics.com/ai, Markdown). Usage: pnpm meta
 // meta.json: usage, win rate, common moves, items, abilities and the top ladder spread of the
 // most used Pokémon. teams.json: the ten best tournament teams, the field of simulated games.
-import { writeFileSync } from 'node:fs'
+// spreads.json: the top ladder nature and Speed points of every other Pokémon, for the speed screen.
+import { readFileSync, writeFileSync } from 'node:fs'
 import calc from '@smogon/calc'
 import { NAME, PIKALYTICS, SINGLE } from './regulation.mjs'
 
@@ -141,3 +142,26 @@ writeFileSync(new URL('../shared/teams.json', import.meta.url), JSON.stringify(t
 console.log(`${list.length} Pokémon, ${teams.length} teams, updated ${updated}, double Mega ${meta.doubleMega.teams}/${meta.doubleMega.of}`)
 console.log(`sets taken from common builds: ${guessed.join('; ') || 'none'}`)
 console.log(teams.map(t => `${t.rank} ${t.record}: ${t.members.map(m => m.species).join(', ')}`).join('\n'))
+
+// Every other Pokémon's speed. What is not found keeps its last known value, and a failure here
+// does not stop the refresh: the files above are already written.
+const file = new URL('../shared/spreads.json', import.meta.url)
+const spreads = JSON.parse(readFileSync(file, 'utf8'))
+let fresh = 0
+try {
+  for (const { name } of gen.species) {
+    if (/-Mega(-|$)/.test(name) || list.some(p => p.name === name)) continue
+    const d = await pokemon(name).catch((e) => {
+      if (/HTTP 404/.test(e.message)) return null
+      throw e
+    })
+    if (!d?.spreadShare) continue
+    spreads[name] = { nature: d.nature, spe: d.spread.spe, share: d.spreadShare }
+    fresh++
+  }
+}
+catch (e) {
+  console.warn(`Speeds of the other Pokémon stopped early: ${e.message}`)
+}
+writeFileSync(file, JSON.stringify(Object.fromEntries(Object.entries(spreads).sort(([a], [b]) => (a < b ? -1 : 1)))) + '\n')
+console.log(`speeds of ${fresh} other Pokémon`)

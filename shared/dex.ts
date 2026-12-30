@@ -2,6 +2,7 @@ import { Generations, toID } from '@smogon/calc'
 import type { StatsTable, StatID } from '@smogon/calc'
 import learnsets from './learnsets.json'
 import metaJson from './meta.json'
+import spreadsJson from './spreads.json'
 
 /** Pokémon Champions is generation 0 in the damage calculator. */
 export const gen = Generations.get(0)
@@ -52,6 +53,15 @@ export interface Meta {
   pokemon: Threat[]
 }
 export const meta: Meta = metaJson
+
+/** A Pokémon's most common nature and Speed points, and the share of sets with that spread in %, when known. */
+export interface UsualSpeed { nature: string, spe: number, share?: number }
+/** From the meta, else from shared/spreads.json. Undefined when Pikalytics' data does not have the Pokémon. */
+export function usualSpeed(species: string): UsualSpeed | undefined {
+  const known = meta.pokemon.find(p => p.name === species)
+  if (known) return { nature: known.nature, spe: known.spread.spe, share: known.spreadShare }
+  return (spreadsJson as Record<string, UsualSpeed>)[species]
+}
 
 export const emptySp = (): StatsTable => ({ hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 })
 

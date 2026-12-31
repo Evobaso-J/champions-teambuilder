@@ -141,10 +141,6 @@ const attacks = (p: Sim) => p.moves.filter(id => p.battle.dex.moves.get(id).cate
 const bestDamage = (battle: Battle, attacker: Sim, defender: Sim) =>
   Math.max(0, ...attacks(attacker).map(id => damage(battle, attacker, defender, id)))
 
-/** A priority hit that takes the last HP of a foe that would move first. */
-const finishes = (battle: Battle, me: Sim, f: Sim, move: string) => priorityOf(battle, me, move) > 0
-  && me.getActionSpeed() <= f.getActionSpeed() && damage(battle, me, f, move) >= f.hp / f.maxhp
-
 const alive = (list: Sim[]) => list.filter(p => p && !p.fainted)
 
 interface Habits { bring: number, lead: number, switch: number, first: Record<string, number>, later: Record<string, number> }
@@ -503,7 +499,7 @@ export function pickMove(battle: Battle, side: Side, me: Sim, req: ActiveRequest
   const left = (t: Sim) => Math.max(0, t.hp / t.maxhp - (planned.get(t) ?? 0))
   const loc = (t: Sim) => side.foe.active.indexOf(t) + 1
   // What a hit is worth: the HP it removes, plus a bonus for the knock-out.
-  const worth = (t: Sim, dmg: number) => Math.min(dmg, left(t)) + (left(t) > 0 && dmg >= left(t) ? 0.3 : 0)
+  const worth = (t: Sim, dmg: number, hp = left(t)) => Math.min(dmg, hp) + (hp > 0 && dmg >= hp ? 0.3 : 0)
   // What a foe is about to deal with these moves: its hardest hit into each Pokémon here, summed for moves that hit both.
   const due = (f: Sim, ids: string[], both: boolean) => {
     const hits = alive(side.active).map(p => Math.min(p.hp / p.maxhp, Math.max(0, ...ids.map(id => damage(battle, f, p, id)))))
@@ -514,10 +510,32 @@ export function pickMove(battle: Battle, side: Side, me: Sim, req: ActiveRequest
    * hit, and a hit short of one takes its share of HP off a move that weakens with them. Without it the bot used
    * priority moves half as often as people, and a Regidrago with no Psychic Terrain to stop them went unpunished.
    */
-  const saved = (t: Sim, dmg: number, priority: number) => {
-    if (!left(t) || dmg <= 0 || priority < 0 || (!priority && me.getActionSpeed() <= t.getActionSpeed())) return 0
-    if (dmg >= left(t)) return due(t, attacks(t), false)
+  const saved = (t: Sim, dmg: number, priority: number, by = me, hp = left(t)) => {
+    if (!hp || dmg <= 0 || priority < 0 || (!priority && by.getActionSpeed() <= t.getActionSpeed())) return 0
+    if (dmg >= hp) return due(t, attacks(t), false)
     return due(t, attacks(t).filter(id => FADING.includes(id)), true) * dmg / (t.hp / t.maxhp)
+  }
+  /** The foe the partner's hit is due to knock out, and the one beside it. */
+  const claimed = ally && mate ? foes.find(f => planned.has(f) && !left(f)) : undefined
+  const beside = foes.find(f => f !== claimed)
+  /**
+   * What aiming at the claimed foe too is worth: whichever hit comes after the knock-out lands on the foe beside it.
+   * Behind the partner that hit is this one, and it is still there for the claimed foe when the partner misses. Ahead of
+   * the partner a knock-out sends the partner's hit next door, and saves what the foe would do before the partner moves.
+   */
+  const doubled = (id: string, dmg: number, priority: number) => {
+    const [theirs, hp] = [priorityOf(battle, ally!, mate!.id), hpOf(claimed!)]
+    const next = (by: Sim, move: string, first: number) => {
+      if (!beside) return 0
+      const hit = damage(battle, by, beside, move)
+      return worth(beside, hit) + saved(beside, hit, first, by)
+    }
+    if (priority < theirs || (priority === theirs && me.getActionSpeed() <= ally!.getActionSpeed())) {
+      const lands = mate!.accuracy === true ? 1 : mate!.accuracy / 100
+      return lands * next(me, id, priority) + (1 - lands) * (worth(claimed!, dmg, hp) + saved(claimed!, dmg, priority, me, hp))
+    }
+    if (dmg < hp) return 0
+    return next(ally!, mate!.id, theirs) + saved(claimed!, dmg, priority, me, hp) - saved(claimed!, planned.get(claimed!)!, theirs, ally, hp)
   }
   const mySpeed = alive(side.pokemon).reduce((s, p) => s + p.storedStats.spe, 0) / alive(side.pokemon).length
   const foeSpeed = alive(side.foe.pokemon).reduce((s, p) => s + p.storedStats.spe, 0) / alive(side.foe.pokemon).length
@@ -634,8 +652,7 @@ export function pickMove(battle: Battle, side: Side, me: Sim, req: ActiveRequest
     if (SINGLE_TARGET.includes(m.target)) {
       for (const f of foes) {
         const dmg = damage(battle, me, f, m.id)
-        // A finish is worth the same however often players pick the move.
-        offer(`move ${n} ${loc(f)}`, value(f, dmg) * (left(f) > 0 && finishes(battle, me, f, m.id) ? Math.max(weight, 1) : weight) + (flinches(f, dmg) ? (covered ? 0.9 : 0.5) : 0), f, dmg)
+        offer(`move ${n} ${loc(f)}`, (f === claimed ? doubled(m.id, dmg, priority) : value(f, dmg)) * weight + (flinches(f, dmg) ? (covered ? 0.9 : 0.5) : 0), f, dmg)
       }
     }
     else {
@@ -693,14 +710,7 @@ function choose(battle: Battle, side: Side, vary: Variation = {}): string {
   const actives = req.active ?? []
   const follows = (i: number) => !!actives[i]?.moves.some(m => FOLLOWS.includes(m.id))
   // A Pokémon whose moves serve its partner's picks second, knowing what the partner does.
-  // Before that, one that can finish a foe with priority picks first: a slower partner would claim the foe and let it attack.
-  const finisher = (i: number) => {
-    const me = side.active[i]
-    return !!me && !me.fainted && !!actives[i]?.moves.some(m => !m.disabled && m.pp !== 0 && dex.moves.get(m.id).category !== 'Status'
-      && (m.id !== 'fakeout' || !me.activeMoveActions) && alive(side.foe.active).some(f => finishes(battle, me, f, m.id)))
-  }
-  const second = actives.length > 1 && (finisher(0) === finisher(1) ? follows(0) && !follows(1) : finisher(1))
-  const order = second ? [1, 0] : actives.map((_, i) => i)
+  const order = follows(0) && !follows(1) && actives.length > 1 ? [1, 0] : actives.map((_, i) => i)
   // One Mega Evolution per game: the first Pokémon that can takes it.
   const megaSlot = actives.findIndex((active, i) => active.canMegaEvo && side.active[i] && !side.active[i].fainted)
   let partner: string | undefined

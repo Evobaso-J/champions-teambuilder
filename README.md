@@ -79,8 +79,8 @@ whatever order the workers finish in.
   +0.001 to +0.034), Brier 0.240 against 0.244. Teams with fewer status moves than their opponent are still overrated
   (`pnpm jiti scripts/residuals.ts run.json`).
   No priority move is aimed at a side with Armor Tail, Queenly Majesty or Dazzling, holder or partner. One Pokémon a
-  side switches out by choice each turn. A Pokémon that can finish a faster foe with priority picks before its partner:
-  with such a foe at 10% HP or less it does so 66% of the time, against 55% before (people: 36%, on 300 ladder games).
+  side switches out by choice each turn. When both aim at one foe and the first hit knocks it out, the second lands on the
+  foe beside it: the Pokémon that picks second weighs that, by who of the two moves first.
   Dondozo comes without its Tatsugiri in 7% of games against 29% before (people: 6%): the two weights for that pair in
   `shared/bring.json` were fitted alone, on the teams that have both, with the others kept as they were.
 - `pnpm fidelity` plays the field against itself and compares the bot's rates with the

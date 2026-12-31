@@ -330,6 +330,43 @@ describe('playGame', () => {
     expect(sim.shrugsOff(whimsicott!, garchomp!, encore)).toBe(false)
   })
 
+  it('knows that a second hit on a foe already knocked out lands on the one beside it', () => {
+    const set = (species: string, moves: string[], evs = {}) =>
+      ({ name: species, species, item: '', ability: 'Pressure', nature: 'Hardy', moves, level: 50, gender: '', evs, ivs: {} })
+    const start = () => {
+      const battle = new Battle({ formatid: 'championsdoubles' as ID, seed: '1,2,3,4' })
+      battle.setPlayer('p1', { name: 'a', team: [set('Regieleki', ['thunderbolt']), set('Basculegion', ['wavecrash', 'aquajet'])] as never })
+      battle.setPlayer('p2', { name: 'b', team: [set('Charizard', ['protect', 'heatwave']), set('Snorlax', ['protect', 'bodyslam'])] as never })
+      if (battle.sides[0]!.activeRequest && 'teamPreview' in battle.sides[0]!.activeRequest) battle.makeChoices('team 12', 'team 12')
+      return battle
+    }
+    // The simulator does it: both aim at Charizard, the first knocks it out, Snorlax takes the second.
+    const played = start()
+    const [charizard, snorlax] = played.sides[1]!.active
+    charizard!.hp = 1
+    played.makeChoices('move 1 1, move 1 1', 'move 2, move 2 1')
+    expect(charizard!.fainted).toBe(true)
+    expect(snorlax!.hp).toBeLessThan(snorlax!.maxhp)
+
+    const battle = start()
+    const [, basculegion] = battle.sides[0]!.active
+    const [target] = battle.sides[1]!.active
+    target!.hp = 1
+    const picks = (id: string, partner?: string) => {
+      const request = { moves: [{ id, target: 'normal' }] }
+      const seen: Record<string, number> = {}
+      for (let i = 0; i < 100; i++) {
+        const choice = sim.pickMove(battle, battle.sides[0]!, basculegion!, request, new Map(partner ? [[target!, 1]] : []), false, partner)
+        seen[choice] = (seen[choice] ?? 0) + 1
+      }
+      return seen
+    }
+    // Behind a partner that cannot miss, either aim hits Snorlax: neither is ruled out.
+    expect(Object.keys(picks('wavecrash', 'thunderbolt')).sort()).toEqual(['move 1 1', 'move 1 2'])
+    // Ahead of it, a finish sends the partner's stronger hit into Snorlax.
+    expect(picks('aquajet', 'thunderbolt')['move 1 1']).toBeGreaterThan(80)
+  })
+
   it('never switches both Pokémon out by choice on the same turn', () => {
     let single = 0
     for (let i = 0; i < 20; i++) {

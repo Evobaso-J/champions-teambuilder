@@ -122,6 +122,13 @@ describe('odds', () => {
     expect(p.reduce((sum, v) => sum + v, 0)).toBeCloseTo(1, 9)
   })
 
+  it('rarely brings Dondozo without its Tatsugiri', () => {
+    const team = [...SIX, mon('Dondozo', ['Wave Crash', 'Order Up']), mon('Tatsugiri', ['Muddy Water'], { ability: 'Commander' })]
+    const p = odds(team, FOES, bringJson)
+    const share = (test: (four: number[]) => boolean) => p.reduce((sum, v, o) => sum + (test([...arrangements[o]!.lead, ...arrangements[o]!.back]) ? v : 0), 0)
+    expect(share(four => four.includes(4) && !four.includes(5))).toBeLessThan(share(four => four.includes(4) && four.includes(5)) / 3)
+  })
+
   it('follows the weights', () => {
     const p = odds(six, FOES, { weights: { megaLead: 5 }, rates: { lead: { '': 0.3 }, back: { '': 0.3 }, pair: { '': 0.1 } } })
     // Positions 1 and 4 hold a Mega Stone.

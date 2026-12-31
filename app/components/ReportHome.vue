@@ -201,7 +201,13 @@ const ICONS = { threats: 'i-lucide-shield', winrate: 'i-lucide-percent', types: 
                 :species="battleForme(row.threat.name, row.threat.items[0]?.name ?? '')"
                 class="size-6"
               />
-              <span class="truncate font-semibold">{{ row.threat.name }}</span>
+              <span class="min-w-0 font-semibold">
+                <span class="block truncate">{{ row.threat.name }}</span>
+                <ThreatSet
+                  :nature="row.threat.nature"
+                  :sp="row.threat.spread"
+                />
+              </span>
               <span
                 aria-hidden="true"
                 class="relative h-2 rounded-full bg-accented/60"
@@ -263,7 +269,13 @@ const ICONS = { threats: 'i-lucide-shield', winrate: 'i-lucide-percent', types: 
                         :species="battleForme(row.threat.name, row.threat.items[0]?.name ?? '')"
                         class="size-6 max-[379px]:hidden"
                       />
-                      <span class="min-w-0 break-words text-xs leading-[14px]">{{ row.threat.name }}</span>
+                      <span class="min-w-0 break-words text-xs leading-[14px]">
+                        {{ row.threat.name }}
+                        <ThreatSet
+                          :nature="row.threat.nature"
+                          :sp="row.threat.spread"
+                        />
+                      </span>
                     </span>
                   </th>
                   <td
@@ -369,13 +381,21 @@ const ICONS = { threats: 'i-lucide-shield', winrate: 'i-lucide-percent', types: 
                 :species="'mine' in row ? formes[team.findIndex(m => m.species === row.name)] ?? row.name : row.name"
                 class="size-6"
               />
-              <span
-                class="truncate"
-                :class="'mine' in row ? 'font-semibold text-primary' : ''"
-              >{{ row.name }}<span
-                v-if="'mine' in row"
-                class="sr-only"
-              > {{ t('speed.yours') }}</span></span>
+              <span class="min-w-0">
+                <span
+                  class="block truncate"
+                  :class="'mine' in row ? 'font-semibold text-primary' : ''"
+                >{{ row.name }}<span
+                  v-if="'mine' in row"
+                  class="sr-only"
+                > {{ t('speed.yours') }}</span></span>
+                <ThreatSet
+                  v-for="set in speeds.filter(s => s.name === row.name && s.mine === ('mine' in row)).slice(0, 1)"
+                  :key="set.name"
+                  :nature="set.nature"
+                  :sp="set.sp"
+                />
+              </span>
               <span
                 aria-hidden="true"
                 class="h-2 rounded-full bg-accented/60"

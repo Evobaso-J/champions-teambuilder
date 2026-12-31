@@ -1,6 +1,7 @@
 import { Battle } from '@pkmn/sim'
 import type { ID } from '@pkmn/sim'
 import { describe, expect, it } from 'vitest'
+import type { Member } from './dex'
 import { field } from './field'
 import { features, readDecisions } from './policy'
 import { showdownReplay } from './replay'
@@ -283,7 +284,8 @@ describe('playGame', () => {
     const [basculegion, rillaboom] = battle.sides[0]!.pokemon
     const [regieleki, farigiraf] = battle.sides[1]!.pokemon
     battle.sides[0]!.active = [basculegion!, rillaboom!]
-    battle.sides[1]!.active = [regieleki!, farigiraf!]
+    // Farigiraf comes in later: next to it Aqua Jet would not land on Regieleki either.
+    battle.sides[1]!.active = [regieleki!]
     for (const p of [basculegion, rillaboom, regieleki, farigiraf]) p!.isActive = true
     const request = { moves: [{ id: 'wavecrash', target: 'normal' }, { id: 'aquajet', target: 'normal' }] }
     const pick = () => sim.pickMove(battle, battle.sides[0]!, basculegion!, request, new Map())
@@ -292,12 +294,91 @@ describe('playGame', () => {
     expect(pick()).toBe('move 1 1')
     regieleki!.hp = Math.floor(regieleki!.maxhp / 10)
     expect(pick()).toBe('move 2 1')
+    regieleki!.hp = 1
+    expect(pick()).toBe('move 2 1')
+
+    battle.sides[1]!.active = [regieleki!, farigiraf!]
+    expect(pick()).toMatch(/^move 1/)
 
     // Grassy Glide has priority on Grassy Terrain only, which Armor Tail then stops.
     expect(sim.damage(battle, rillaboom!, farigiraf!, 'grassyglide')).toBeGreaterThan(0)
     battle.field.terrain = 'grassyterrain' as ID
     expect(sim.damage(battle, rillaboom!, farigiraf!, 'grassyglide')).toBe(0)
   })
+
+  it('aims no priority move at a side with Armor Tail, its holder or the partner', () => {
+    const set = (species: string, ability: string, moves: string[]) =>
+      ({ name: species, species, item: '', ability, nature: 'Hardy', moves, level: 50, gender: '', evs: {}, ivs: {} })
+    const battle = new Battle({ formatid: 'championsdoubles' as ID })
+    battle.setPlayer('p1', { name: 'a', team: [set('Incineroar', 'Blaze', ['fakeout', 'flareblitz']), set('Whimsicott', 'Prankster', ['encore', 'moonblast'])] as never })
+    battle.setPlayer('p2', { name: 'b', team: [set('Farigiraf', 'Armor Tail', ['psychic']), set('Garchomp', 'Rough Skin', ['dragonclaw'])] as never })
+    const [incineroar, whimsicott] = battle.sides[0]!.pokemon
+    const [farigiraf, garchomp] = battle.sides[1]!.pokemon
+    for (const side of battle.sides) {
+      side.active = [...side.pokemon]
+      for (const p of side.active) p.isActive = true
+    }
+    const encore = battle.dex.moves.get('encore')
+    for (const foe of [farigiraf!, garchomp!]) {
+      expect(sim.damage(battle, incineroar!, foe, 'fakeout')).toBe(0)
+      expect(sim.damage(battle, incineroar!, foe, 'flareblitz')).toBeGreaterThan(0)
+      expect(sim.shrugsOff(whimsicott!, foe, encore)).toBe(true)
+    }
+    // Gone with its holder.
+    farigiraf!.fainted = true
+    expect(sim.damage(battle, incineroar!, garchomp!, 'fakeout')).toBeGreaterThan(0)
+    expect(sim.shrugsOff(whimsicott!, garchomp!, encore)).toBe(false)
+  })
+
+  it('knows that a second hit on a foe already knocked out lands on the one beside it', () => {
+    const set = (species: string, moves: string[], evs = {}) =>
+      ({ name: species, species, item: '', ability: 'Pressure', nature: 'Hardy', moves, level: 50, gender: '', evs, ivs: {} })
+    const start = () => {
+      const battle = new Battle({ formatid: 'championsdoubles' as ID, seed: '1,2,3,4' })
+      battle.setPlayer('p1', { name: 'a', team: [set('Regieleki', ['thunderbolt']), set('Basculegion', ['wavecrash', 'aquajet'])] as never })
+      battle.setPlayer('p2', { name: 'b', team: [set('Charizard', ['protect', 'heatwave']), set('Snorlax', ['protect', 'bodyslam'])] as never })
+      if (battle.sides[0]!.activeRequest && 'teamPreview' in battle.sides[0]!.activeRequest) battle.makeChoices('team 12', 'team 12')
+      return battle
+    }
+    // The simulator does it: both aim at Charizard, the first knocks it out, Snorlax takes the second.
+    const played = start()
+    const [charizard, snorlax] = played.sides[1]!.active
+    charizard!.hp = 1
+    played.makeChoices('move 1 1, move 1 1', 'move 2, move 2 1')
+    expect(charizard!.fainted).toBe(true)
+    expect(snorlax!.hp).toBeLessThan(snorlax!.maxhp)
+
+    const battle = start()
+    const [, basculegion] = battle.sides[0]!.active
+    const [target] = battle.sides[1]!.active
+    target!.hp = 1
+    const picks = (id: string, partner?: string) => {
+      const request = { moves: [{ id, target: 'normal' }] }
+      const seen: Record<string, number> = {}
+      for (let i = 0; i < 100; i++) {
+        const choice = sim.pickMove(battle, battle.sides[0]!, basculegion!, request, new Map(partner ? [[target!, 1]] : []), false, partner)
+        seen[choice] = (seen[choice] ?? 0) + 1
+      }
+      return seen
+    }
+    // Behind a partner that cannot miss, either aim hits Snorlax: neither is ruled out.
+    expect(Object.keys(picks('wavecrash', 'thunderbolt')).sort()).toEqual(['move 1 1', 'move 1 2'])
+    // Ahead of it, a finish sends the partner's stronger hit into Snorlax.
+    expect(picks('aquajet', 'thunderbolt')['move 1 1']).toBeGreaterThan(80)
+  })
+
+  it('never switches both Pokémon out by choice on the same turn', () => {
+    let single = 0
+    for (let i = 0; i < 20; i++) {
+      playGame(field[i % field.length]!.members, field[(i + 3) % field.length]!.members, i, undefined, undefined, (battle, side, choice) => {
+        if (!side.activeRequest || !('active' in side.activeRequest)) return
+        const switches = choice.split(', ').filter(part => part.startsWith('switch')).length
+        expect(switches).toBeLessThan(2)
+        single += switches
+      })
+    }
+    expect(single).toBeGreaterThan(0)
+  }, 60_000)
 
   it('plays support moves for what the partner does and for what they can change', () => {
     const set = (species: string, ability: string, moves: string[]) =>
@@ -376,9 +457,23 @@ describe('playGame', () => {
 
   it('judges a walled Regidrago better off switching out than attacking', () => {
     // Regidrago and Whimsicott lead into Floette and Whimsicott: its Dragon moves do nothing to either.
-    const [mine, foe] = [field[2]!.members, field[5]!.members]
-    const at = (team: typeof mine, ...names: string[]) => names.map(n => team.findIndex(m => m.species.startsWith(n)))
-    sim.settings.four = { p1: at(mine, 'Regidrago', 'Whimsicott', 'Metagross', 'Sneasler'), p2: at(foe, 'Floette', 'Whimsicott', 'Garchomp', 'Kingambit') }
+    // Written out: the field changes with the daily refresh.
+    const set = (species: string, item: string, ability: string, nature: string, stat: 'atk' | 'spa', moves: string[]): Member =>
+      ({ species, item, ability, nature, moves, sp: { hp: 2, atk: 0, def: 0, spa: 0, spd: 0, spe: 32, [stat]: 32 } })
+    const whimsicott = set('Whimsicott', 'Focus Sash', 'Prankster', 'Timid', 'spa', ['Moonblast', 'Tailwind', 'Encore', 'Protect'])
+    const mine = [
+      set('Regidrago', 'Life Orb', 'Dragon\'s Maw', 'Timid', 'spa', ['Dragon Energy', 'Draco Meteor', 'Earth Power', 'Protect']),
+      whimsicott,
+      set('Metagross', 'Metagrossite', 'Clear Body', 'Adamant', 'atk', ['Iron Head', 'Psychic Fangs', 'Stomping Tantrum', 'Protect']),
+      set('Sneasler', 'Psychic Seed', 'Unburden', 'Adamant', 'atk', ['Dire Claw', 'Close Combat', 'Rock Tomb', 'Protect']),
+    ]
+    const foe = [
+      set('Floette-Eternal', 'Floettite', 'Flower Veil', 'Modest', 'spa', ['Protect', 'Dazzling Gleam', 'Calm Mind', 'Moonblast']),
+      whimsicott,
+      set('Garchomp', 'Life Orb', 'Rough Skin', 'Jolly', 'atk', ['Protect', 'Rock Slide', 'Dragon Claw', 'Stomping Tantrum']),
+      set('Kingambit', 'Assault Vest', 'Defiant', 'Adamant', 'atk', ['Kowtow Cleave', 'Sucker Punch', 'Iron Head', 'Low Kick']),
+    ]
+    sim.settings.four = { p1: [0, 1, 2, 3], p2: [0, 1, 2, 3] }
     let seen = false
     const before = JSON.stringify([sim.settings.depth, sim.settings.tries])
     playGame(mine, foe, 1, undefined, undefined, (battle, side, choice) => {
@@ -386,7 +481,10 @@ describe('playGame', () => {
       if (seen || side.id !== 'p1' || !battle.turn) return
       seen = true
       const partner = choice.split(', ')[1]!
+      // The site's three tries leave the order of the options to luck.
+      sim.settings.tries = 30
       const [regidrago] = sim.rateOptions(battle, side, `move 1, ${partner}`)
+      sim.settings.tries = 3
       expect(regidrago!.reduce((a, b) => (b.score > a.score ? b : a)).option).toMatch(/^switch/)
       // Dragon Energy into two Fairies leaves more on the table than the switch does.
       const leave = regidrago!.find(o => o.option.startsWith('switch'))!.option

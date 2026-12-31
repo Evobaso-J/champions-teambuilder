@@ -160,6 +160,15 @@ export function pairFeatures(six: Member[], foes: Member[], lead: number[], tabl
   }
 }
 
+/** Tatsugiri fights from Dondozo's mouth: a team that has both rarely brings one alone. All 0 on any other team. */
+function commanderFeatures(six: Member[], brought: number[]) {
+  const dondozo = six.findIndex(m => m.species === 'Dondozo')
+  const commander = six.findIndex(m => m.ability === 'Commander')
+  const both = dondozo >= 0 && commander >= 0
+  const [body, voice] = [brought.includes(dondozo), brought.includes(commander)]
+  return { dondozoAlone: Number(both && body && !voice), commanderAlone: Number(both && voice && !body) }
+}
+
 /** What `pnpm bring` writes: `lead` and `back` rate how often a species takes that place. */
 export type BringRates = LeadRates & { back: Rates }
 export interface BringModel { weights: Record<string, number>, rates: BringRates }
@@ -185,6 +194,7 @@ export function arrangementRow(
     ...summed('lead', lead),
     ...summed('back', back),
     ...pairFeatures(six, foes, lead, table, rates),
+    ...commanderFeatures(six, [...lead, ...back]),
     ...series,
   }
 }

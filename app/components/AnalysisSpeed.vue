@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { modifiedSpeed, pickedSpeed } from '~~/shared/analysis'
 import type { SpeedLine } from '~~/shared/analysis'
-import { SPECIES, SP_MAX, emptyMember, emptySp, meta, usualSpeed } from '~~/shared/dex'
+import { SPECIES, SP_MAX, STATS, emptyMember, emptySp, meta, usualSpeed } from '~~/shared/dex'
 import type { Member, UsualSpeed } from '~~/shared/dex'
 
 type Side = 'mine' | 'foe'
 
 const { t } = useI18n()
-const { speeds } = useAnalysis()
+const { speeds, threats: common } = useAnalysis()
 const trickRoom = ref(false)
 const tailwind = reactive<Record<Side, boolean>>({ mine: false, foe: false })
 const sideStage = reactive<Record<Side, number>>({ mine: 0, foe: 0 })
@@ -31,7 +31,7 @@ function add(species: string) {
       ...emptyMember(species),
       item: meta.pokemon.find(p => p.name === species)?.items[0]?.name ?? '',
       nature: usual?.nature ?? 'Hardy',
-      sp: { ...emptySp(), spe: usual?.spe ?? SP_MAX },
+      sp: usual?.sp ? { ...usual.sp } : { ...emptySp(), spe: usual?.spe ?? SP_MAX },
     },
   })
   open.value = key
@@ -50,10 +50,10 @@ function remove(key: string) {
 }
 /** Whose spread a row has: the player's, the most common one, or one chosen here. */
 function source(row: SpeedLine, pick?: Pick) {
-  if (!pick) return row.share === undefined ? t('speed.yourSet') : t('speed.mostUsed', { n: row.share })
+  if (!pick) return row.mine ? t('speed.yourSet') : row.share === undefined ? t('speed.chosenSet') : t('speed.mostUsed', { n: row.share })
   const { usual, member } = pick
   if (!usual) return t('speed.unknownSet')
-  if (usual.nature !== member.nature || usual.spe !== member.sp.spe) return t('speed.chosenSet')
+  if (usual.nature !== member.nature || STATS.some(s => usual.sp ? usual.sp[s] !== member.sp[s] : s === 'spe' && usual.spe !== member.sp.spe)) return t('speed.chosenSet')
   return usual.share ? t('speed.mostUsed', { n: usual.share }) : t('speed.mostUsedSet')
 }
 
@@ -113,7 +113,7 @@ const ladder = computed(() => {
       ...row,
       gap: i ? Math.abs(rows[i - 1]!.now - row.now) : 0,
       changed,
-      set: t('speed.set', { nature: row.nature, points: row.points }) + (row.share === undefined ? '' : ` · ${row.share}%`),
+      set: t('speed.set', { nature: row.nature, spread: spreadText(row.sp, s => t(`stat.${s}`)) }) + (row.share === undefined ? '' : ` · ${row.share}%`),
       notes: [
         tie && t('speed.tie'),
         row.stage !== 0 && signed(row.stage),
@@ -283,7 +283,10 @@ const faster = computed(() => {
                     class="shrink-0 rounded border border-accented px-1 text-[11px] font-semibold leading-[15px] text-toned"
                   >{{ formLabel(row, row.form.forme) }}</span>
                 </span>
-                <span class="max-w-full truncate text-[11px] leading-[15px] text-toned">{{ row.set }}</span>
+                <span
+                  class="max-w-full text-[11px] leading-[14px] text-toned"
+                  :class="{ 'text-right': !row.mine }"
+                >{{ row.set }}</span>
                 <span
                   v-if="row.notes"
                   class="max-w-full truncate text-[11px] font-bold leading-[15px]"
@@ -336,10 +339,14 @@ const faster = computed(() => {
             <p class="border-t border-default pt-2 text-xs tabular-nums text-toned">
               {{ row.steps }}
             </p>
+            <ThreatSpread
+              v-if="!row.mine && !row.pick"
+              :threat="common.find(p => p.name === row.name)!"
+            />
             <template v-if="row.pick">
               <MemberSpread
                 :member="row.pick.member"
-                speed-only
+                :speed-only="!row.pick.usual?.sp"
               />
               <UButton
                 color="neutral"

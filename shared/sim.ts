@@ -53,8 +53,16 @@ const TARGET_HP = ['crushgrip', 'hardpress', 'painsplit']
 const guarded = (p: Sim) => p.isActive && p.side.active.some(a => a && a !== p && !a.fainted && a.ability === 'friendguard')
 const SCREENS = ['reflect', 'lightscreen', 'auroraveil']
 
+/** Abilities that stop the foes' priority moves, aimed at their holder or at its partner. */
+const PRIORITY_BLOCKS = ['armortail', 'queenlymajesty', 'dazzling']
+/** Whether a foe's ability stops this move at `target`. The calculator only reads the target's own, and misses the partner's. */
+// shortcut: Mold Breaker is the only ability read that ignores these, add Teravolt and Turboblaze when a regulation brings their holders.
+const stopped = (user: Sim, target: Sim, priority: number) => priority > 0 && user.side !== target.side && user.ability !== 'moldbreaker'
+  && target.side.active.some(p => p && !p.fainted && PRIORITY_BLOCKS.includes(p.ability))
+
 /** Average damage of `move` as a fraction of the defender's full HP, from the current battle state. */
 export function damage(battle: Battle, attacker: Sim, defender: Sim, move: string): number {
+  if (stopped(attacker, defender, priorityOf(battle, attacker, move))) return 0
   const screens = SCREENS.map(screen => Number(!!defender.side.sideConditions[screen])).join('')
   const id = toID(move)
   const hp = `${USER_HP.includes(id) ? attacker.hp : ''}/${TARGET_HP.includes(id) ? defender.hp : ''}`
@@ -71,9 +79,16 @@ export function damage(battle: Battle, attacker: Sim, defender: Sim, move: strin
   return estimate
 }
 
-/** A move's priority from this user now: Grassy Glide gains one on Grassy Terrain when its user is on the ground. */
-const priorityOf = (battle: Battle, user: Sim, move: string) =>
-  battle.dex.moves.get(move).priority + Number(toID(move) === 'grassyglide' && battle.field.isTerrain('grassyterrain') && !!user.isGrounded())
+/**
+ * A move's priority from this user now: Grassy Glide gains one on Grassy Terrain when its user is on the ground,
+ * a status move with Prankster, a Flying move with Gale Wings at full HP.
+ */
+function priorityOf(battle: Battle, user: Sim, name: string) {
+  const move = battle.dex.moves.get(name)
+  return move.priority + Number((move.id === 'grassyglide' && battle.field.isTerrain('grassyterrain') && !!user.isGrounded())
+    || (user.ability === 'prankster' && move.category === 'Status')
+    || (user.ability === 'galewings' && move.type === 'Flying' && user.hp === user.maxhp))
+}
 
 function calculated(battle: Battle, attacker: Sim, defender: Sim, move: string): number {
   const mon = (p: Sim) => {
@@ -263,6 +278,7 @@ export const bench = (battle: Battle, side: Side, taken: Set<Sim>) =>
 /** A status move from `me` that this foe is certain to shrug off. */
 export const shrugsOff = (me: Sim, f: Sim, move: ReturnType<typeof dex.moves.get>) =>
   f.ability === 'goodasgold'
+  || stopped(me, f, priorityOf(me.battle, me, move.id))
   || (me.ability === 'prankster' && f.hasType('Dark'))
   || (!!move.flags.powder && (f.hasType('Grass') || f.ability === 'overcoat' || f.item === 'safetygoggles'))
   || (!!move.status && !f.runStatusImmunity(move.status))
@@ -483,7 +499,7 @@ export function pickMove(battle: Battle, side: Side, me: Sim, req: ActiveRequest
   const left = (t: Sim) => Math.max(0, t.hp / t.maxhp - (planned.get(t) ?? 0))
   const loc = (t: Sim) => side.foe.active.indexOf(t) + 1
   // What a hit is worth: the HP it removes, plus a bonus for the knock-out.
-  const worth = (t: Sim, dmg: number) => Math.min(dmg, left(t)) + (left(t) > 0 && dmg >= left(t) ? 0.3 : 0)
+  const worth = (t: Sim, dmg: number, hp = left(t)) => Math.min(dmg, hp) + (hp > 0 && dmg >= hp ? 0.3 : 0)
   // What a foe is about to deal with these moves: its hardest hit into each Pokémon here, summed for moves that hit both.
   const due = (f: Sim, ids: string[], both: boolean) => {
     const hits = alive(side.active).map(p => Math.min(p.hp / p.maxhp, Math.max(0, ...ids.map(id => damage(battle, f, p, id)))))
@@ -494,10 +510,32 @@ export function pickMove(battle: Battle, side: Side, me: Sim, req: ActiveRequest
    * hit, and a hit short of one takes its share of HP off a move that weakens with them. Without it the bot used
    * priority moves half as often as people, and a Regidrago with no Psychic Terrain to stop them went unpunished.
    */
-  const saved = (t: Sim, dmg: number, priority: number) => {
-    if (!left(t) || dmg <= 0 || priority < 0 || (!priority && me.getActionSpeed() <= t.getActionSpeed())) return 0
-    if (dmg >= left(t)) return due(t, attacks(t), false)
+  const saved = (t: Sim, dmg: number, priority: number, by = me, hp = left(t)) => {
+    if (!hp || dmg <= 0 || priority < 0 || (!priority && by.getActionSpeed() <= t.getActionSpeed())) return 0
+    if (dmg >= hp) return due(t, attacks(t), false)
     return due(t, attacks(t).filter(id => FADING.includes(id)), true) * dmg / (t.hp / t.maxhp)
+  }
+  /** The foe the partner's hit is due to knock out, and the one beside it. */
+  const claimed = ally && mate ? foes.find(f => planned.has(f) && !left(f)) : undefined
+  const beside = foes.find(f => f !== claimed)
+  /**
+   * What aiming at the claimed foe too is worth: whichever hit comes after the knock-out lands on the foe beside it.
+   * Behind the partner that hit is this one, and it is still there for the claimed foe when the partner misses. Ahead of
+   * the partner a knock-out sends the partner's hit next door, and saves what the foe would do before the partner moves.
+   */
+  const doubled = (id: string, dmg: number, priority: number) => {
+    const [theirs, hp] = [priorityOf(battle, ally!, mate!.id), hpOf(claimed!)]
+    const next = (by: Sim, move: string, first: number) => {
+      if (!beside) return 0
+      const hit = damage(battle, by, beside, move)
+      return worth(beside, hit) + saved(beside, hit, first, by)
+    }
+    if (priority < theirs || (priority === theirs && me.getActionSpeed() <= ally!.getActionSpeed())) {
+      const lands = mate!.accuracy === true ? 1 : mate!.accuracy / 100
+      return lands * next(me, id, priority) + (1 - lands) * (worth(claimed!, dmg, hp) + saved(claimed!, dmg, priority, me, hp))
+    }
+    if (dmg < hp) return 0
+    return next(ally!, mate!.id, theirs) + saved(claimed!, dmg, priority, me, hp) - saved(claimed!, planned.get(claimed!)!, theirs, ally, hp)
   }
   const mySpeed = alive(side.pokemon).reduce((s, p) => s + p.storedStats.spe, 0) / alive(side.pokemon).length
   const foeSpeed = alive(side.foe.pokemon).reduce((s, p) => s + p.storedStats.spe, 0) / alive(side.foe.pokemon).length
@@ -614,7 +652,7 @@ export function pickMove(battle: Battle, side: Side, me: Sim, req: ActiveRequest
     if (SINGLE_TARGET.includes(m.target)) {
       for (const f of foes) {
         const dmg = damage(battle, me, f, m.id)
-        offer(`move ${n} ${loc(f)}`, value(f, dmg) * weight + (flinches(f, dmg) ? (covered ? 0.9 : 0.5) : 0), f, dmg)
+        offer(`move ${n} ${loc(f)}`, (f === claimed ? doubled(m.id, dmg, priority) : value(f, dmg)) * weight + (flinches(f, dmg) ? (covered ? 0.9 : 0.5) : 0), f, dmg)
       }
     }
     else {
@@ -687,7 +725,8 @@ function choose(battle: Battle, side: Side, vary: Variation = {}): string {
       const n = active.moves.findIndex(m => !m.disabled && m.pp !== 0 && battle.dex.moves.get(m.id).stallingMove)
       if (n >= 0 && !me.volatiles.stall) return `move ${n + 1}${suffix}`
     }
-    const retreat = !vary.attacksOnly && pickRetreat(battle, side, me, active, incoming)
+    // One switch a turn: people leave with both on 0.4% of the turns, and two draws on their own did so twice as often.
+    const retreat = !vary.attacksOnly && !incoming.size && pickRetreat(battle, side, me, active, incoming)
     if (retreat) {
       incoming.add(retreat)
       partner = ''

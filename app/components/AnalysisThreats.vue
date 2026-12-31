@@ -44,6 +44,12 @@ const ko = computed(() => withKo(matchups.value).length)
 /** Threats with either problem: the count the badge shows. */
 const flagged = computed(() => new Set([...unanswered(matchups.value), ...withKo(matchups.value)]).size)
 
+/** What the grid shows: what each member takes from a threat, or what it deals to it. */
+const side = ref<'incoming' | 'outgoing'>('incoming')
+const dealt = computed(() => side.value === 'outgoing')
+/** Members that surely knock the threat out in one blow. */
+const ours = (row: Matchup) => row.outgoing.filter(sure).length
+
 const sort = ref<'usage' | 'danger'>('usage')
 const rows = computed(() => (sort.value === 'usage'
   ? matchups.value
@@ -52,7 +58,7 @@ const rows = computed(() => (sort.value === 'usage'
 /** The threat whose detail is open under its row. */
 const open = ref('')
 
-const SCALE = [0, 25, 50, 75, 100].map(max => ({ max, style: heat({ attacker: '', defender: '', move: '', min: 0, max }) }))
+const SCALE = computed(() => [0, 25, 50, 75, 100].map(max => ({ max, style: heat({ attacker: '', defender: '', move: '', min: 0, max }, dealt.value) })))
 /** For each member, the nature and points its Pokémon most often has, when the meta knows it. */
 const usual = computed(() => team.value.map((m) => {
   const known = meta.pokemon.find(p => p.name === m.species)
@@ -88,6 +94,24 @@ const answerTone = (hit: Hit | null) => ((hit?.max ?? 0) < SOLID ? 'text-error' 
       :count="`${flagged} / ${matchups.length}`"
       :bad="flagged > 0"
     />
+
+    <div
+      role="group"
+      :aria-label="t('threats.side')"
+      class="flex overflow-hidden rounded-lg border border-accented"
+    >
+      <button
+        v-for="to in (['incoming', 'outgoing'] as const)"
+        :key="to"
+        type="button"
+        class="min-h-11 flex-1 -outline-offset-2"
+        :class="side === to ? 'bg-inverted font-semibold text-inverted' : 'font-medium'"
+        :aria-pressed="side === to"
+        @click="side = to"
+      >
+        {{ t(`threats.${to}`) }}
+      </button>
+    </div>
 
     <div
       role="group"
@@ -164,6 +188,14 @@ const answerTone = (hit: Hit | null) => ((hit?.max ?? 0) < SOLID ? 'text-error' 
                 {{ t('threats.weak') }}
               </UBadge>
               <UBadge
+                v-else-if="dealt"
+                :color="ours(row) ? 'success' : 'neutral'"
+                variant="subtle"
+                class="w-full justify-center px-0 text-[11px] font-bold"
+              >
+                {{ t('threats.koCount', { n: ours(row) }) }}
+              </UBadge>
+              <UBadge
                 v-else
                 :color="row.kos.length >= 3 ? 'error' : row.kos.length ? 'warning' : 'success'"
                 variant="subtle"
@@ -185,15 +217,24 @@ const answerTone = (hit: Hit | null) => ((hit?.max ?? 0) < SOLID ? 'text-error' 
                   :species="battleForme(row.threat.name, row.threat.items[0]?.name ?? '')"
                   class="size-6 max-[379px]:hidden"
                 />
-                <span class="min-w-0 break-words text-xs leading-[14px]">{{ row.threat.name }}</span>
+                <span class="min-w-0 break-words text-xs leading-[14px]">
+                  {{ row.threat.name }}
+                  <ThreatSet
+                    :nature="row.threat.nature"
+                    :sp="row.threat.spread"
+                  />
+                </span>
               </button>
             </th>
             <td
-              v-for="(hit, i) in row.incoming"
+              v-for="(hit, i) in row[side]"
               :key="i"
               class="py-[1.5px]"
             >
-              <ThreatCell :hit="hit" />
+              <ThreatCell
+                :hit="hit"
+                :dealt="dealt"
+              />
             </td>
           </tr>
           <tr v-if="open === row.threat.name">
@@ -242,8 +283,8 @@ const answerTone = (hit: Hit | null) => ((hit?.max ?? 0) < SOLID ? 'text-error' 
                       {{ t('threats.set') }}
                     </dt>
                     <dd>{{ [row.threat.items[0]?.name, ...row.threat.moves.slice(0, 4).map(x => x.name)].filter(Boolean).join(' · ') }}</dd>
-                    <dd class="mt-0.5 text-toned">
-                      {{ t('threats.build', { nature: row.threat.nature, spread: spreadText(row.threat.spread, s => t(`stat.${s}`)), share: row.threat.spreadShare }) }}
+                    <dd class="mt-0.5">
+                      <ThreatSpread :threat="row.threat" />
                     </dd>
                     <dd class="mt-0.5 text-toned">
                       {{ t('threats.usage', { pct: row.threat.usage, win: row.threat.winRate }) }}
@@ -400,10 +441,13 @@ const answerTone = (hit: Hit | null) => ((hit?.max ?? 0) < SOLID ? 'text-error' 
         class="flex h-[22px] w-8 items-center justify-center rounded text-[11px] font-bold tabular-nums ring-1 ring-inset ring-black/10"
         :style="step.style"
       >{{ step.max }}</span>
-      <span class="ml-1.5 flex h-[22px] w-8 items-center justify-center rounded bg-[#991b1b] text-[11px] font-bold text-white">{{ t('threats.ko') }}</span>
+      <span
+class="ml-1.5 flex h-[22px] w-8 items-center justify-center rounded text-[11px] font-bold"
+        :style="heat({ attacker: '', defender: '', move: '', min: 100, max: 100 }, dealt)"
+      >{{ t('threats.ko') }}</span>
     </div>
     <HowToRead>
-      <p>{{ t('threats.legend') }}</p>
+      <p>{{ t(dealt ? 'threats.legendDealt' : 'threats.legend') }}</p>
       <p>{{ t('threats.intro', { n: THREATS }) }}</p>
       <p>{{ t('threats.tuneHint') }}</p>
     </HowToRead>

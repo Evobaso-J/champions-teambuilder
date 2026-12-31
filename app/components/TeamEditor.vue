@@ -89,6 +89,13 @@ function add() {
 const importOpen = ref(false)
 const paste = ref('')
 const importNote = ref('')
+/** The member the pasted Pokémon takes the place of; -1 when the paste is for the team. */
+const replacing = ref(-1)
+function openImport(at = -1) {
+  replacing.value = at
+  importNote.value = ''
+  importOpen.value = true
+}
 
 function runImport(text: string) {
   const { members, unknown } = parseTeam(text)
@@ -100,6 +107,27 @@ function runImport(text: string) {
   // The new team's report is what comes next.
   managing.value = false
   return true
+}
+
+/** Puts the pasted Pokémon next to the ones the team has, or in the place of the member being replaced. */
+function pastePokemon() {
+  const { members, unknown } = parseTeam(paste.value)
+  const room = 6 - team.value.length
+  const at = replacing.value
+  if (!members.length) importNote.value = t('import.none')
+  else if (at >= 0 && members.length > 1) importNote.value = t('import.onlyOne')
+  else if (at < 0 && members.length > room) importNote.value = t('import.noRoom', { n: members.length }, room)
+  else {
+    if (at >= 0) team.value.splice(at, 1, members[0]!)
+    else team.value.push(...members)
+    closeImport(unknown)
+  }
+}
+/** Done, unless something was left out: then the note stays to be read, over an emptied field so it cannot go in twice. */
+function closeImport(unknown: string[]) {
+  paste.value = ''
+  importNote.value = unknown.length ? t('import.unknown', { names: unknown.join(', ') }) : ''
+  importOpen.value = unknown.length > 0
 }
 
 function confirmImport() {
@@ -130,7 +158,7 @@ function confirmImport() {
         variant="outline"
         icon="i-lucide-clipboard-paste"
         class="min-h-11 flex-1 justify-center"
-        @click="importOpen = true"
+        @click="openImport()"
       >
         {{ t('team.import') }}
       </UButton>
@@ -175,7 +203,7 @@ function confirmImport() {
             variant="outline"
             icon="i-lucide-clipboard-paste"
             class="min-h-11 flex-1 justify-center"
-            @click="importOpen = true"
+            @click="openImport()"
           >
             {{ t('team.import') }}
           </UButton>
@@ -325,6 +353,16 @@ function confirmImport() {
                   {{ t('team.editShort') }}
                 </UButton>
                 <UButton
+                  color="neutral"
+                  variant="outline"
+                  icon="i-lucide-clipboard-paste"
+                  class="min-h-11 flex-1 justify-center"
+                  :aria-label="t('team.paste', { name: tiles[open]!.m.species })"
+                  @click="openImport(open)"
+                >
+                  {{ t('team.pasteShort') }}
+                </UButton>
+                <UButton
                   color="error"
                   variant="outline"
                   icon="i-lucide-x"
@@ -344,13 +382,13 @@ function confirmImport() {
 
   <UModal
     v-model:open="importOpen"
-    :title="t('import.title')"
-    :description="t('import.hint')"
+    :title="replacing >= 0 ? t('team.paste', { name: team[replacing]?.species }) : t('import.title')"
+    :description="t(replacing >= 0 ? 'import.hintOne' : 'import.hint')"
     :close="{ class: 'size-11 justify-center' }"
     @after:leave="refocusLater"
   >
     <template #body>
-      <UFormField :label="t('import.label')">
+      <UFormField :label="t(replacing >= 0 ? 'form.species' : 'import.label')">
         <UTextarea
           v-model="paste"
           :rows="12"
@@ -368,6 +406,37 @@ function confirmImport() {
     </template>
     <template #footer>
       <UButton
+        v-if="replacing >= 0"
+        block
+        class="min-h-11"
+        :disabled="!paste.trim()"
+        @click="pastePokemon"
+      >
+        {{ t('import.replaceOne', { name: team[replacing]?.species }) }}
+      </UButton>
+      <div
+        v-else-if="team.length"
+        class="flex w-full gap-2"
+      >
+        <UButton
+          class="min-h-11 flex-1 justify-center"
+          :disabled="!paste.trim() || team.length >= 6"
+          @click="pastePokemon"
+        >
+          {{ t('import.add') }}
+        </UButton>
+        <UButton
+          color="neutral"
+          variant="outline"
+          class="min-h-11 flex-1 justify-center"
+          :disabled="!paste.trim()"
+          @click="confirmImport"
+        >
+          {{ t('import.replaceTeam') }}
+        </UButton>
+      </div>
+      <UButton
+        v-else
         block
         class="min-h-11"
         :disabled="!paste.trim()"

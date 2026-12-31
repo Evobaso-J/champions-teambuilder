@@ -1,6 +1,18 @@
 // The demo build (`pnpm demo`) must run from any folder: see scripts/demo.mjs.
 const demo = !!process.env.DEMO
 
+/**
+ * A page kept from before a deploy names files that are gone, and one opened during a deploy can keep a "not found"
+ * for a year (the host marks it immutable): either stays blank at every opening. It asks for its files again past the
+ * browser's cache and reloads, at most once every ten seconds. Inline, because the app's own code is what is missing.
+ */
+const RELOAD_STALE = `addEventListener('error',function(e){
+if(!e.target||!e.target.src||e.target.src.indexOf('/_nuxt/')<0)return
+try{if(Date.now()-(sessionStorage.stale||0)<1e4)return;sessionStorage.stale=Date.now()}catch(_){return}
+var files=[].map.call(document.querySelectorAll('script[src],link[rel=modulepreload]'),function(x){return fetch(x.src||x.href,{cache:'reload'}).catch(function(){})})
+Promise.all(files).then(function(){location.reload()})
+},true)`
+
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
   compatibilityDate: '2026-02-21',
@@ -16,6 +28,7 @@ export default defineNuxtConfig({
       title: 'Champions Team Builder',
       htmlAttrs: { lang: 'it' },
       meta: [{ name: 'viewport', content: 'width=device-width, initial-scale=1, viewport-fit=cover' }],
+      script: demo ? [] : [{ innerHTML: RELOAD_STALE, tagPriority: 'critical' }],
       // The demo runs from a sub-folder, where absolute icon paths would miss; favicon.ico is its fallback.
       link: demo
         ? []
@@ -26,6 +39,8 @@ export default defineNuxtConfig({
           ],
     },
   },
+  // The page is never kept: it names the files of its own deploy.
+  routeRules: { '/': { headers: { 'cache-control': 'no-store' } } },
   router: { options: { hashMode: demo } },
   // The app manifest is fetched from an absolute path, which a relocated demo cannot serve.
   experimental: { appManifest: !demo },

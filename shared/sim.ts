@@ -53,8 +53,16 @@ const TARGET_HP = ['crushgrip', 'hardpress', 'painsplit']
 const guarded = (p: Sim) => p.isActive && p.side.active.some(a => a && a !== p && !a.fainted && a.ability === 'friendguard')
 const SCREENS = ['reflect', 'lightscreen', 'auroraveil']
 
+/** Abilities that stop the foes' priority moves, aimed at their holder or at its partner. */
+const PRIORITY_BLOCKS = ['armortail', 'queenlymajesty', 'dazzling']
+/** Whether a foe's ability stops this move at `target`. The calculator only reads the target's own, and misses the partner's. */
+// shortcut: Mold Breaker is the only ability read that ignores these, add Teravolt and Turboblaze when a regulation brings their holders.
+const stopped = (user: Sim, target: Sim, priority: number) => priority > 0 && user.side !== target.side && user.ability !== 'moldbreaker'
+  && target.side.active.some(p => p && !p.fainted && PRIORITY_BLOCKS.includes(p.ability))
+
 /** Average damage of `move` as a fraction of the defender's full HP, from the current battle state. */
 export function damage(battle: Battle, attacker: Sim, defender: Sim, move: string): number {
+  if (stopped(attacker, defender, priorityOf(battle, attacker, move))) return 0
   const screens = SCREENS.map(screen => Number(!!defender.side.sideConditions[screen])).join('')
   const id = toID(move)
   const hp = `${USER_HP.includes(id) ? attacker.hp : ''}/${TARGET_HP.includes(id) ? defender.hp : ''}`
@@ -71,9 +79,16 @@ export function damage(battle: Battle, attacker: Sim, defender: Sim, move: strin
   return estimate
 }
 
-/** A move's priority from this user now: Grassy Glide gains one on Grassy Terrain when its user is on the ground. */
-const priorityOf = (battle: Battle, user: Sim, move: string) =>
-  battle.dex.moves.get(move).priority + Number(toID(move) === 'grassyglide' && battle.field.isTerrain('grassyterrain') && !!user.isGrounded())
+/**
+ * A move's priority from this user now: Grassy Glide gains one on Grassy Terrain when its user is on the ground,
+ * a status move with Prankster, a Flying move with Gale Wings at full HP.
+ */
+function priorityOf(battle: Battle, user: Sim, name: string) {
+  const move = battle.dex.moves.get(name)
+  return move.priority + Number((move.id === 'grassyglide' && battle.field.isTerrain('grassyterrain') && !!user.isGrounded())
+    || (user.ability === 'prankster' && move.category === 'Status')
+    || (user.ability === 'galewings' && move.type === 'Flying' && user.hp === user.maxhp))
+}
 
 function calculated(battle: Battle, attacker: Sim, defender: Sim, move: string): number {
   const mon = (p: Sim) => {
@@ -125,6 +140,10 @@ const attacks = (p: Sim) => p.moves.filter(id => p.battle.dex.moves.get(id).cate
 /** The strongest hit `attacker` has into `defender`, as a fraction of its full HP. */
 const bestDamage = (battle: Battle, attacker: Sim, defender: Sim) =>
   Math.max(0, ...attacks(attacker).map(id => damage(battle, attacker, defender, id)))
+
+/** A priority hit that takes the last HP of a foe that would move first. */
+const finishes = (battle: Battle, me: Sim, f: Sim, move: string) => priorityOf(battle, me, move) > 0
+  && me.getActionSpeed() <= f.getActionSpeed() && damage(battle, me, f, move) >= f.hp / f.maxhp
 
 const alive = (list: Sim[]) => list.filter(p => p && !p.fainted)
 
@@ -263,6 +282,7 @@ export const bench = (battle: Battle, side: Side, taken: Set<Sim>) =>
 /** A status move from `me` that this foe is certain to shrug off. */
 export const shrugsOff = (me: Sim, f: Sim, move: ReturnType<typeof dex.moves.get>) =>
   f.ability === 'goodasgold'
+  || stopped(me, f, priorityOf(me.battle, me, move.id))
   || (me.ability === 'prankster' && f.hasType('Dark'))
   || (!!move.flags.powder && (f.hasType('Grass') || f.ability === 'overcoat' || f.item === 'safetygoggles'))
   || (!!move.status && !f.runStatusImmunity(move.status))
@@ -614,7 +634,8 @@ export function pickMove(battle: Battle, side: Side, me: Sim, req: ActiveRequest
     if (SINGLE_TARGET.includes(m.target)) {
       for (const f of foes) {
         const dmg = damage(battle, me, f, m.id)
-        offer(`move ${n} ${loc(f)}`, value(f, dmg) * weight + (flinches(f, dmg) ? (covered ? 0.9 : 0.5) : 0), f, dmg)
+        // A finish is worth the same however often players pick the move.
+        offer(`move ${n} ${loc(f)}`, value(f, dmg) * (left(f) > 0 && finishes(battle, me, f, m.id) ? Math.max(weight, 1) : weight) + (flinches(f, dmg) ? (covered ? 0.9 : 0.5) : 0), f, dmg)
       }
     }
     else {
@@ -672,7 +693,14 @@ function choose(battle: Battle, side: Side, vary: Variation = {}): string {
   const actives = req.active ?? []
   const follows = (i: number) => !!actives[i]?.moves.some(m => FOLLOWS.includes(m.id))
   // A Pokémon whose moves serve its partner's picks second, knowing what the partner does.
-  const order = follows(0) && !follows(1) && actives.length > 1 ? [1, 0] : actives.map((_, i) => i)
+  // Before that, one that can finish a foe with priority picks first: a slower partner would claim the foe and let it attack.
+  const finisher = (i: number) => {
+    const me = side.active[i]
+    return !!me && !me.fainted && !!actives[i]?.moves.some(m => !m.disabled && m.pp !== 0 && dex.moves.get(m.id).category !== 'Status'
+      && (m.id !== 'fakeout' || !me.activeMoveActions) && alive(side.foe.active).some(f => finishes(battle, me, f, m.id)))
+  }
+  const second = actives.length > 1 && (finisher(0) === finisher(1) ? follows(0) && !follows(1) : finisher(1))
+  const order = second ? [1, 0] : actives.map((_, i) => i)
   // One Mega Evolution per game: the first Pokémon that can takes it.
   const megaSlot = actives.findIndex((active, i) => active.canMegaEvo && side.active[i] && !side.active[i].fainted)
   let partner: string | undefined
@@ -687,7 +715,8 @@ function choose(battle: Battle, side: Side, vary: Variation = {}): string {
       const n = active.moves.findIndex(m => !m.disabled && m.pp !== 0 && battle.dex.moves.get(m.id).stallingMove)
       if (n >= 0 && !me.volatiles.stall) return `move ${n + 1}${suffix}`
     }
-    const retreat = !vary.attacksOnly && pickRetreat(battle, side, me, active, incoming)
+    // One switch a turn: people leave with both on 0.4% of the turns, and two draws on their own did so twice as often.
+    const retreat = !vary.attacksOnly && !incoming.size && pickRetreat(battle, side, me, active, incoming)
     if (retreat) {
       incoming.add(retreat)
       partner = ''

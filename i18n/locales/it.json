@@ -18,15 +18,23 @@
     "editShort": "Modifica",
     "removeShort": "Rimuovi",
     "warning": "mosse non valide",
-    "ko": "KO da 1 minaccia su {total} | KO da {n} minacce su {total}"
+    "ko": "KO da 1 minaccia su {total} | KO da {n} minacce su {total}",
+    "paste": "Incolla al posto di {name}",
+    "pasteShort": "Incolla"
   },
   "import": {
-    "title": "Importa un team",
-    "hint": "Incolla il team nel formato testo di Pokémon Showdown.",
-    "label": "Team",
+    "title": "Importa",
+    "hint": "Incolla uno o più Pokémon nel formato testo di Pokémon Showdown.",
+    "label": "Pokémon o team",
     "confirm": "Importa",
     "unknown": "Non presenti in Champions, ignorati: {names}",
-    "none": "Nessun Pokémon riconosciuto."
+    "none": "Nessun Pokémon riconosciuto.",
+    "hintOne": "Incolla un solo Pokémon nel formato testo di Pokémon Showdown.",
+    "add": "Aggiungi al team",
+    "replaceTeam": "Sostituisci il team",
+    "replaceOne": "Sostituisci {name}",
+    "onlyOne": "Qui va un solo Pokémon.",
+    "noRoom": "Hai incollato {n} Pokémon, ma il team è pieno. | Hai incollato {n} Pokémon, ma c'è posto per 1. | Hai incollato {n} Pokémon, ma c'è posto per {count}."
   },
   "form": {
     "species": "Pokémon",
@@ -88,7 +96,15 @@
     "was": "era {range}",
     "discard": "Annulla",
     "save": "Salva nel team",
-    "saved": "Stai guardando la spread salvata nel team."
+    "saved": "Stai guardando la spread salvata nel team.",
+    "side": "Danno",
+    "incoming": "Cosa subisco",
+    "outgoing": "Cosa minaccio",
+    "legendDealt": "Ogni casella: danno massimo del colpo migliore di quel tuo Pokémon sulla minaccia, in % dei suoi PS. Più scura, più fa male. «KO» è un KO sicuro in un colpo.",
+    "buildEdited": "{nature}, {spread}: spread impostata da te, vale per danni e velocità",
+    "editSpread": "Modifica spread",
+    "editDone": "Chiudi",
+    "restore": "Torna alla comune"
   },
   "types": {
     "intro": "Quanto danno subisce ogni Pokémon da ciascun tipo. Le immunità date dalle abilità sono incluse.",
@@ -139,7 +155,7 @@
     "last": "Attacca per ultimo",
     "gap": "{n} punti",
     "tie": "pari",
-    "level": "Statistica Velocità a livello 50. Le minacce usano natura, punti e strumento più comuni: la percentuale dice quanti set li usano.",
+    "level": "Statistica Velocità a livello 50. Le minacce usano natura, punti e strumento più comuni: la percentuale dice quanti set li usano. Tocca una minaccia per cambiarne la spread.",
     "modifiers": "Modificatori",
     "reset": "Azzera",
     "tailwind": "Tailwind",
@@ -148,7 +164,7 @@
     "sideStage": "Stage di Velocità: {side}",
     "base": "Base",
     "forme": "Forma",
-    "set": "{nature} · {points} Vel",
+    "set": "{nature} · {spread}",
     "points": "{n} Vel",
     "was": "era {n}",
     "mostUsed": "Set più usato · {n}% dei set",

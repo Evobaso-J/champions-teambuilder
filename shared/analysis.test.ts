@@ -115,7 +115,7 @@ describe('analysis', () => {
     const mine = parseTeam('Gengar @ Gengarite\nTimid Nature\nEVs: 32 Spe').members
     const raichu = meta.pokemon.find(p => p.name === 'Raichu')!
     const rows = speeds([...mine, ...parseTeam('Charizard').members], [raichu])
-    expect(rows.find(r => r.name === 'Gengar')).toMatchObject({ forme: 'Gengar-Mega', speed: 200, nature: 'Timid', points: 32 })
+    expect(rows.find(r => r.name === 'Gengar')).toMatchObject({ forme: 'Gengar-Mega', speed: 200, nature: 'Timid', sp: { spe: 32, hp: 0 } })
     expect(rows.find(r => r.name === 'Gengar')!.forms.map(f => [f.forme, f.speed])).toEqual([['Gengar', 178], ['Gengar-Mega', 200]])
     // No stone, no Mega: the set decides.
     expect(rows.find(r => r.name === 'Charizard')!.forms).toHaveLength(1)
@@ -140,7 +140,7 @@ describe('analysis', () => {
 
   it('knows the usual speed of Pokémon in and out of the meta, and says when it does not', () => {
     const top = meta.pokemon[0]!
-    expect(usualSpeed(top.name)).toEqual({ nature: top.nature, spe: top.spread.spe, share: top.spreadShare })
+    expect(usualSpeed(top.name)).toEqual({ nature: top.nature, spe: top.spread.spe, sp: top.spread, share: top.spreadShare })
     expect(usualSpeed('Aerodactyl')).toMatchObject({ nature: 'Jolly', spe: 32 })
     expect(usualSpeed('Missingno')).toBeUndefined()
   })

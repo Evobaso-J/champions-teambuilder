@@ -78,6 +78,11 @@ whatever order the workers finish in.
   turn of a game: 13%, 35% and 14%). On 1032 tournament matches at 100 games: AUC 0.620 against 0.604 (+0.016, 95%
   +0.001 to +0.034), Brier 0.240 against 0.244. Teams with fewer status moves than their opponent are still overrated
   (`pnpm jiti scripts/residuals.ts run.json`).
+  No priority move is aimed at a side with Armor Tail, Queenly Majesty or Dazzling, holder or partner. One Pokémon a
+  side switches out by choice each turn. A Pokémon that can finish a faster foe with priority picks before its partner:
+  with such a foe at 10% HP or less it does so 66% of the time, against 55% before (people: 36%, on 300 ladder games).
+  Dondozo comes without its Tatsugiri in 7% of games against 29% before (people: 6%): the two weights for that pair in
+  `shared/bring.json` were fitted alone, on the teams that have both, with the others kept as they were.
 - `pnpm fidelity` plays the field against itself and compares the bot's rates with the
   playbook's. With the playbook the mean gap is 8.9 points on move choice (13.9 without), 7.1 on
   leads (12.5) and 1.7 on switch rate (9.5). It measures resemblance, not playing strength.

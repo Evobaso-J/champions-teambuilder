@@ -41,7 +41,8 @@ export interface Threat {
   nature: string
   natureShare: number
   spread: StatsTable
-  spreadShare: number
+  /** None for a spread the player set. */
+  spreadShare?: number
 }
 export interface Meta {
   format: string
@@ -54,12 +55,12 @@ export interface Meta {
 }
 export const meta: Meta = metaJson
 
-/** A Pokémon's most common nature and Speed points, and the share of sets with that spread in %, when known. */
-export interface UsualSpeed { nature: string, spe: number, share?: number }
+/** A Pokémon's most common nature and Speed points, with all its points and the share of sets with that spread in %, when known. */
+export interface UsualSpeed { nature: string, spe: number, sp?: StatsTable, share?: number }
 /** From the meta, else from shared/spreads.json. Undefined when Pikalytics' data does not have the Pokémon. */
 export function usualSpeed(species: string): UsualSpeed | undefined {
   const known = meta.pokemon.find(p => p.name === species)
-  if (known) return { nature: known.nature, spe: known.spread.spe, share: known.spreadShare }
+  if (known) return { nature: known.nature, spe: known.spread.spe, sp: known.spread, share: known.spreadShare }
   return (spreadsJson as Record<string, UsualSpeed>)[species]
 }
 

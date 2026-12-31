@@ -85,7 +85,7 @@ export function roles(team: Member[]): Role[] {
 // --- Threats ---------------------------------------------------------------
 
 /** A meta Pokémon as it is most often built: top item and ability, the ladder's top nature and stat points. */
-function threatMember(t: Threat): Member {
+export function threatMember(t: Threat): Member {
   return {
     species: t.name,
     item: t.items[0]?.name ?? '',
@@ -151,7 +151,7 @@ export interface SpeedRow { name: string, mine: boolean, speed: number }
 /** A forme the Pokémon can fight in. `pct` is the share of sets with that Mega's stone. */
 export interface SpeedForm { forme: string, speed: number, pct?: number }
 /** A row with the set behind its speed. `share` is how many sets use the threat's spread, in %. */
-export interface SpeedLine extends SpeedRow { forme: string, forms: SpeedForm[], nature: string, points: number, share?: number }
+export interface SpeedLine extends SpeedRow { forme: string, forms: SpeedForm[], nature: string, sp: StatsTable, share?: number }
 
 const megaForm = (m: Member, { item, forme, pct }: { item: string, forme: string, pct?: number }): SpeedForm =>
   ({ forme, speed: statsOf({ ...m, item }).spe, ...(pct && { pct }) })
@@ -170,7 +170,7 @@ function speedLine(m: Member, threat?: Threat): SpeedLine {
     forms,
     speed: forms.find(f => f.forme === forme)!.speed,
     nature: m.nature,
-    points: m.sp.spe,
+    sp: m.sp,
     ...(threat && { share: threat.spreadShare }),
   }
 }

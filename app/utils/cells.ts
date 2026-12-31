@@ -3,14 +3,15 @@ import type { Hit } from '~~/shared/analysis'
 /** A hit that knocks out even on its lowest damage roll. */
 export const sure = (hit: Hit | null) => !!hit && hit.min >= 100
 
-/** A damage cell's colour: the harder the hit, the darker. Text stays at 4.5:1 on every shade. */
-export function heat(hit: Hit | null) {
+/** A damage cell's colour: the harder the hit, the darker, in red for one we take and green for one we deal. Text stays at 4.5:1 on every shade. */
+export function heat(hit: Hit | null, dealt = false) {
   if (!hit) return {}
-  if (sure(hit)) return { backgroundColor: '#991b1b', color: '#fff' }
-  // Red over white, at most 70% so dark text stays readable.
+  if (sure(hit)) return { backgroundColor: dealt ? '#166534' : '#991b1b', color: '#fff' }
+  const [r, g, b] = dealt ? [22, 163, 74] as const : [220, 38, 38] as const
+  // The colour over white, at most 70% so dark text stays readable.
   const alpha = Math.min(hit.max, 100) / 100 * 0.7
   const mix = (c: number) => Math.round(255 - (255 - c) * alpha)
-  return { backgroundColor: `rgb(${mix(220)},${mix(38)},${mix(38)})`, color: '#18181b' }
+  return { backgroundColor: `rgb(${mix(r)},${mix(g)},${mix(b)})`, color: '#18181b' }
 }
 
 /** Label and colours of a type cell, by how much damage the member takes. Each pair keeps its text at 4.5:1. */

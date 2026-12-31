@@ -2,7 +2,7 @@
 // (https://www.pikalytics.com/ai, Markdown). Usage: pnpm meta
 // meta.json: usage, win rate, common moves, items, abilities and the top ladder spread of the
 // most used Pokémon. teams.json: the ten best tournament teams, the field of simulated games.
-// spreads.json: the top ladder nature and Speed points of every other Pokémon, for the speed screen.
+// spreads.json: the top ladder nature and stat points of every other Pokémon, for the speed screen.
 import { readFileSync, writeFileSync } from 'node:fs'
 import calc from '@smogon/calc'
 import { NAME, PIKALYTICS, SINGLE } from './regulation.mjs'
@@ -156,7 +156,7 @@ try {
       throw e
     })
     if (!d?.spreadShare) continue
-    spreads[name] = { nature: d.nature, spe: d.spread.spe, share: d.spreadShare }
+    spreads[name] = { nature: d.nature, spe: d.spread.spe, sp: d.spread, share: d.spreadShare }
     fresh++
   }
 }
